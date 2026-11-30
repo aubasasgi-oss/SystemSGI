@@ -15,6 +15,9 @@ export default function AdminUsers() {
   const [showNewUser, setShowNewUser] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState('Sector');
+  const [newSector, setNewSector] = useState('Operaciones SVIA');
+  const [newPeaje, setNewPeaje] = useState('');
   const [creating, setCreating] = useState(false);
 
   // Modal Blanquear Contraseña
@@ -51,12 +54,15 @@ export default function AdminUsers() {
     setProfiles(prev => prev.map(p => p.id === id ? { ...p, role: newRole } : p));
   };
 
-  const handleSectorChange = (id, newBaseSector) => {
+  const handleSectorChange = (id, selectedValue) => {
     setProfiles(prev => prev.map(p => {
       if (p.id !== id) return p;
+      if (selectedValue.includes('::')) {
+        return { ...p, sector: selectedValue };
+      }
       const parsed = parseSectorAndPeaje(p.sector);
-      const nextPeaje = newBaseSector === 'SGI' ? '' : parsed.peaje;
-      return { ...p, sector: formatSectorWithPeaje(newBaseSector, nextPeaje) };
+      const nextPeaje = selectedValue === 'SGI' ? '' : parsed.peaje;
+      return { ...p, sector: formatSectorWithPeaje(selectedValue, nextPeaje) };
     }));
   };
 
@@ -102,9 +108,18 @@ export default function AdminUsers() {
         throw new Error(result.error || 'Error desconocido al crear usuario');
       }
 
-      alert('Usuario creado exitosamente. Ya puedes asignarle un sector en la tabla.');
+      if (result.user?.id) {
+        const sectorToSave = newRole === 'SGI' ? 'SGI' : formatSectorWithPeaje(newSector, newPeaje);
+        await supabase
+          .from('profiles')
+          .update({ role: newRole, sector: sectorToSave })
+          .eq('id', result.user.id);
+      }
+
+      alert('Usuario creado exitosamente con su sector y peaje asignados.');
       setNewEmail('');
       setNewPassword('');
+      setNewPeaje('');
       setShowNewUser(false);
       fetchProfiles();
     } catch (err) {
@@ -193,12 +208,32 @@ export default function AdminUsers() {
                 <input type="email" required className="form-control" style={{ paddingLeft: '36px' }} value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="usuario@aubasa.com.ar" />
               </div>
             </div>
-            <div className="form-group" style={{ marginBottom: 0, flex: '1 1 200px' }}>
+            <div className="form-group" style={{ marginBottom: 0, flex: '1 1 180px' }}>
               <label className="form-label">Contraseña Temporal</label>
               <div style={{ position: 'relative' }}>
                 <Lock size={16} style={{ position: 'absolute', left: '12px', top: '10px', color: '#94a3b8' }} />
                 <input type="password" required className="form-control" style={{ paddingLeft: '36px' }} value={newPassword} onChange={e => setNewPassword(e.target.value)} minLength={6} placeholder="Mínimo 6 caracteres" />
               </div>
+            </div>
+            <div className="form-group" style={{ marginBottom: 0, flex: '1 1 160px' }}>
+              <label className="form-label">Rol</label>
+              <select className="form-control" value={newRole} onChange={e => setNewRole(e.target.value)}>
+                <option value="Sector">Sector (Limitado)</option>
+                <option value="SGI">SGI (Administrador)</option>
+              </select>
+            </div>
+            <div className="form-group" style={{ marginBottom: 0, flex: '1 1 200px' }}>
+              <label className="form-label">Sector</label>
+              <select className="form-control" value={newSector} onChange={e => setNewSector(e.target.value)} disabled={newRole === 'SGI'}>
+                {SECTORES_AUBASA.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </div>
+            <div className="form-group" style={{ marginBottom: 0, flex: '1 1 200px' }}>
+              <label className="form-label">Peaje / Sitio (Opcional)</label>
+              <select className="form-control" value={newPeaje} onChange={e => setNewPeaje(e.target.value)} disabled={newRole === 'SGI'}>
+                <option value="">Todo el sector (Todos los sitios)</option>
+                {PEAJES_AUBASA.map(p => <option key={p.value} value={p.value}>📍 {p.label}</option>)}
+              </select>
             </div>
             <button type="submit" className="btn btn-primary" disabled={creating}>
               {creating ? <Loader size={16} className="spin" /> : 'Registrar'}
@@ -250,12 +285,28 @@ export default function AdminUsers() {
                   <td>
                     <select 
                       className="form-control" 
-                      value={parsed.baseSector} 
+                      value={parsed.peaje ? `${parsed.baseSector} :: ${parsed.peaje}` : parsed.baseSector} 
                       onChange={(e) => handleSectorChange(prof.id, e.target.value)}
                       style={{ padding: '6px', fontSize: '13px' }}
                     >
                       <option value="Pendiente de Asignación">Pendiente de Asignación</option>
-                      {SECTORES_AUBASA.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      <optgroup label="Sectores y Gerencias">
+                        {SECTORES_AUBASA.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      </optgroup>
+                      <optgroup label="Operaciones SVIA — Por Peaje Individual">
+                        {PEAJES_AUBASA.filter(p => p.concesion === 'SVIA').map(p => (
+                          <option key={`svia_${p.value}`} value={`Operaciones SVIA :: ${p.value}`}>
+                            📍 Operaciones SVIA — Peaje {p.value}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Operaciones BALP — Por Peaje Individual">
+                        {PEAJES_AUBASA.filter(p => p.concesion === 'BALP').map(p => (
+                          <option key={`balp_${p.value}`} value={`Operaciones BALP :: ${p.value}`}>
+                            📍 Operaciones BALP — Peaje {p.value}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
                   </td>
                   <td>
