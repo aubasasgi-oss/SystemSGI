@@ -63,6 +63,10 @@ const Indicators = () => {
   const reviewedIds = useMemo(() => [...new Set(historyLog.map(h => h.indicador_id))], [historyLog]);
 
   const filteredIndicators = indicators.filter(ind => {
+    // Si no es SGI, el usuario solo ve los Objetivos y Metas de su propio sector / concesión
+    if (userRole !== 'SGI' && !checkPermission(ind.responsable, ind.documento)) {
+      return false;
+    }
     if (filterAnio && ind.anio.toString() !== filterAnio) return false;
     if (filterDoc && ind.documento !== filterDoc) return false;
     if (filterNorma && !ind.norma.includes(filterNorma)) return false;

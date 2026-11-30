@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Save, Pencil, Trash2, X, PlusCircle } from 'lucide-react';
 import { listarOperacionesMetrics, guardarOperacionesMetric, eliminarOperacionesMetric } from '../lib/operacionesMetricsApi';
 import { useAuth } from '../contexts/AuthContext';
+import { matchesPeajeName } from '../lib/sectoresAubasa';
 
 const SITIOS = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui', 'Samborombón', 'Maipú', 'La Huella', 'Mar Chiquita', 'Gral. Madariaga'];
 const SITIOS_SVIA = ['Samborombón', 'Maipú', 'La Huella', 'Gral. Madariaga', 'Mar Chiquita'];
@@ -18,14 +19,16 @@ const cumpleBadge = (texto, ok) => (
   </span>
 );
 
-const emptyForm = () => ({ fecha: '', sitio: '', horas_fuera: '', horas_mensuales: '' });
+const emptyForm = (defaultSitio = '') => ({ fecha: '', sitio: defaultSitio, horas_fuera: '', horas_mensuales: '' });
 
 const OperacionesMetricsForms = () => {
-  const { userSector, userRole } = useAuth();
+  const { userSector, userRole, userPeaje } = useAuth();
   const isSvia = userSector === 'Operaciones SVIA';
   const isBalp = userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP';
 
-  const sitiosDisponibles = isSvia
+  const sitiosDisponibles = (userRole !== 'SGI' && userPeaje)
+    ? [userPeaje]
+    : isSvia
     ? SITIOS_SVIA
     : isBalp
     ? SITIOS_BALP
@@ -34,7 +37,7 @@ const OperacionesMetricsForms = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm());
+  const [form, setForm] = useState(emptyForm(userRole !== 'SGI' && userPeaje ? userPeaje : ''));
   const [saveMsg, setSaveMsg] = useState('');
 
   const cargarFilas = () => {
@@ -61,7 +64,7 @@ const OperacionesMetricsForms = () => {
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setForm(emptyForm());
+    setForm(emptyForm(userRole !== 'SGI' && userPeaje ? userPeaje : ''));
   };
 
   const handleDelete = (row) => {
@@ -93,6 +96,9 @@ const OperacionesMetricsForms = () => {
   };
 
   const displayedRows = rows.filter(r => {
+    if (userRole !== 'SGI' && userPeaje) {
+      return Boolean(r.data?.sitio) && matchesPeajeName(userPeaje, r.data?.sitio);
+    }
     if (isSvia) {
       const s = (r.data?.sitio || '').toLowerCase();
       return SITIOS_SVIA.some(x => x.toLowerCase() === s) || s.includes('madariaga');

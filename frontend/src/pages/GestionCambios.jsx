@@ -8,7 +8,7 @@ import { listarCambios, guardarCambio, eliminarCambio, CAMBIO_SEEDED_WHATSAPP } 
 import { useAuth } from '../contexts/AuthContext';
 
 export default function GestionCambios() {
-  const { userRole } = useAuth();
+  const { userRole, checkPermission } = useAuth();
   const isSGI = userRole === 'SGI';
 
   const [cambios, setCambios] = useState([]);
@@ -140,6 +140,7 @@ export default function GestionCambios() {
   };
 
   const filteredCambios = cambios.filter(c => {
+    if (!isSGI && !checkPermission(c.areaProceso)) return false;
     const desc = (c.descripcionCambio || '').toLowerCase();
     const area = (c.areaProceso || '').toLowerCase();
     const resp = (c.responsableProceso || '').toLowerCase();

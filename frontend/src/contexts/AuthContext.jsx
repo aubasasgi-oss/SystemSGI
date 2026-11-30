@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { parseSectorAndPeaje, matchesUserSector } from '../lib/sectoresAubasa';
 
 const AuthContext = createContext();
 
@@ -8,7 +9,8 @@ export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [userRole, setUserRole] = useState(null); // 'SGI' o 'Sector'
-  const [userSector, setUserSector] = useState(null); // Ej: 'Gerencia Comercial'
+  const [userSector, setUserSector] = useState(null); // Ej: 'Operaciones SVIA'
+  const [userPeaje, setUserPeaje] = useState(''); // Ej: 'La Huella'
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -28,6 +30,7 @@ export const AuthProvider = ({ children }) => {
         setUser(null);
         setUserRole(null);
         setUserSector(null);
+        setUserPeaje('');
         setLoading(false);
         return;
       }
@@ -66,16 +69,20 @@ export const AuthProvider = ({ children }) => {
       if (email === 'sgiaubasa@gmail.com') {
         setUserRole('SGI');
         setUserSector('SGI');
+        setUserPeaje('');
         return;
       }
 
       if (data) {
+        const parsed = parseSectorAndPeaje(data.sector);
         setUserRole(data.role);
-        setUserSector(data.sector);
+        setUserSector(parsed.baseSector);
+        setUserPeaje(data.role === 'SGI' ? '' : parsed.peaje);
       } else {
         // Fallback por si no existe el perfil aún
         setUserRole('Sector');
         setUserSector('Pendiente de Asignación');
+        setUserPeaje('');
       }
     } catch (e) {
       console.error(e);
@@ -95,18 +102,15 @@ export const AuthProvider = ({ children }) => {
     if (error) throw error;
   };
 
-  const checkPermission = (itemSector) => {
+  const checkPermission = (itemSector, itemConcesion, itemSitio) => {
     if (userRole === 'SGI') return true; // Admin global
-    if (userSector === itemSector) return true;
-    if ((userSector === 'Operaciones SVIA' || userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP') && 
-        (itemSector === 'Gerencia de Operaciones' || itemSector === 'Operaciones SPP' || itemSector === 'Operaciones')) {
-      return true;
-    }
-    return false;
+    return matchesUserSector(userSector, userPeaje, itemSector, itemConcesion, itemSitio);
   };
 
+  const userSectorDisplay = userPeaje ? `${userSector} (${userPeaje})` : userSector;
+
   return (
-    <AuthContext.Provider value={{ user, userRole, userSector, loading, login, logout, checkPermission }}>
+    <AuthContext.Provider value={{ user, userRole, userSector, userPeaje, userSectorDisplay, loading, login, logout, checkPermission }}>
       {!loading && children}
     </AuthContext.Provider>
   );

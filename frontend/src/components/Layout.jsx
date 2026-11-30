@@ -9,7 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 const IDLE_TIMEOUT = 15 * 60 * 1000;
 
 const Layout = () => {
-  const { user, userRole, userSector, logout } = useAuth();
+  const { user, userRole, userSector, userSectorDisplay, logout } = useAuth();
   
   // Timer para inactividad
   const resetTimer = useCallback(() => {
@@ -48,7 +48,7 @@ const Layout = () => {
               Hola, {user?.email}
             </h4>
             <span style={{ fontSize: '12px', color: 'var(--accent-color)' }}>
-              Perfil: {userRole} | Sector: {userSector}
+              Perfil: {userRole} | Sector: {userSectorDisplay || userSector}
             </span>
           </div>
           

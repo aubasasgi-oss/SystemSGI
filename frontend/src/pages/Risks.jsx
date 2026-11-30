@@ -4,6 +4,7 @@ import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Do
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { listarRiesgos, guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
+import { matchesUserSector } from '../lib/sectoresAubasa';
 
 const SECTORES = [
   "Todos", "Gerencia de Operaciones", "Gerencia Comercial", "Asistencia Vial",
@@ -53,7 +54,7 @@ const DetailCampo = ({ label, valor, ancho }) => (
 
 
 export default function Risks() {
-  const { userRole, userSector } = useAuth();
+  const { userRole, userSector, userPeaje, userSectorDisplay } = useAuth();
   const isSGI = userRole === 'SGI';
   const [activeTab, setActiveTab] = useState('matriz'); // 'matriz' or 'validacion'
   const [risks, setRisks] = useState([]);
@@ -94,26 +95,27 @@ export default function Risks() {
     const today = new Date();
     const isDecember = today.getMonth() === 11;
     if (isDecember && !isSGI) {
-      const pendingClosure = risks.filter(r => r.año === filterYear && r.sector === userSector && !r.eficacia);
+      const pendingClosure = risks.filter(r => r.año === filterYear && matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio) && !r.eficacia);
       if (pendingClosure.length > 0) {
         setClosureAlert(true);
       } else {
         setClosureAlert(false);
       }
     }
-  }, [risks, filterYear, userSector, isSGI]);
+  }, [risks, filterYear, userSector, userPeaje, isSGI]);
 
   const filteredRisks = risks.filter(r => {
     const matchesSearch = r.riesgo.toLowerCase().includes(searchTerm.toLowerCase()) || (r.proceso || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesYear = r.año === filterYear;
-    const matchesSector = filterSector === "Todos" ? true : r.sector === filterSector;
+    const matchesSector = !isSGI
+      ? matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio)
+      : (filterSector === "Todos" ? true : r.sector === filterSector);
     return matchesSearch && matchesYear && matchesSector;
   });
 
-  const canEdit = (sector) => {
+  const canEdit = (sector, concesion, sitio) => {
     if (userRole === 'SGI') return true;
-    if (userSector === sector) return true;
-    return false;
+    return matchesUserSector(userSector, userPeaje, sector, concesion, sitio);
   };
 
   const [saving, setSaving] = useState(false);
@@ -452,7 +454,7 @@ export default function Risks() {
                       disabled={!isSGI}
                     >
                       {isSGI && <option value="Todos">Todos los Sectores</option>}
-                      {!isSGI && <option value={userSector}>{userSector}</option>}
+                      {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
                       {isSGI && SECTORES.filter(s => s !== "Todos").map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </div>
@@ -508,7 +510,7 @@ export default function Risks() {
                            r.eficacia ? <span style={{display: 'flex', alignItems: 'center', gap: '4px', color: '#eab308'}}><AlertTriangle size={14}/> {r.eficacia}</span> : '-'}
                         </td>
                         <td style={{textAlign:'right', position: 'sticky', right: 0, backgroundColor: 'white'}} onClick={e => e.stopPropagation()}>
-                          {canEdit(r.sector) ? (
+                          {canEdit(r.sector, r.concesion, r.peaje || r.sitio) ? (
                             <>
                               <button className="btn btn-icon" onClick={() => { setSelectedRisk(r); setViewMode('form'); }}>
                                 <Edit2 size={16} />

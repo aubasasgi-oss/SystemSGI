@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../supabaseClient';
 import { Users, Shield, Save, Plus, Loader, Mail, Lock, KeyRound, X, CheckCircle2, AlertCircle } from 'lucide-react';
-import { SECTORES_AUBASA } from '../lib/sectoresAubasa';
+import { SECTORES_AUBASA, PEAJES_AUBASA, parseSectorAndPeaje, formatSectorWithPeaje } from '../lib/sectoresAubasa';
 
 export default function AdminUsers() {
   const { userRole } = useAuth();
@@ -51,8 +51,21 @@ export default function AdminUsers() {
     setProfiles(prev => prev.map(p => p.id === id ? { ...p, role: newRole } : p));
   };
 
-  const handleSectorChange = (id, newSector) => {
-    setProfiles(prev => prev.map(p => p.id === id ? { ...p, sector: newSector } : p));
+  const handleSectorChange = (id, newBaseSector) => {
+    setProfiles(prev => prev.map(p => {
+      if (p.id !== id) return p;
+      const parsed = parseSectorAndPeaje(p.sector);
+      const nextPeaje = newBaseSector === 'SGI' ? '' : parsed.peaje;
+      return { ...p, sector: formatSectorWithPeaje(newBaseSector, nextPeaje) };
+    }));
+  };
+
+  const handlePeajeChange = (id, newPeaje) => {
+    setProfiles(prev => prev.map(p => {
+      if (p.id !== id) return p;
+      const parsed = parseSectorAndPeaje(p.sector);
+      return { ...p, sector: formatSectorWithPeaje(parsed.baseSector, newPeaje) };
+    }));
   };
 
   const saveProfile = async (id, role, sector) => {
@@ -207,11 +220,20 @@ export default function AdminUsers() {
                 <th>Email</th>
                 <th>Rol (Nivel de Acceso)</th>
                 <th>Sector Asignado</th>
+                <th>Peaje / Sitio (Opcional)</th>
                 <th style={{ textAlign: 'center', width: '220px' }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {profiles.map(prof => (
+              {profiles.map(prof => {
+                const parsed = parseSectorAndPeaje(prof.sector);
+                const availablePeajes = parsed.baseSector === 'Operaciones SVIA'
+                  ? PEAJES_AUBASA.filter(p => p.concesion === 'SVIA')
+                  : (parsed.baseSector === 'Operaciones BALP' || parsed.baseSector === 'Operaciones ALP')
+                  ? PEAJES_AUBASA.filter(p => p.concesion === 'BALP')
+                  : PEAJES_AUBASA;
+
+                return (
                 <tr key={prof.id}>
                   <td style={{ fontWeight: '500' }}>{prof.email}</td>
                   <td>
@@ -228,12 +250,32 @@ export default function AdminUsers() {
                   <td>
                     <select 
                       className="form-control" 
-                      value={prof.sector} 
+                      value={parsed.baseSector} 
                       onChange={(e) => handleSectorChange(prof.id, e.target.value)}
                       style={{ padding: '6px', fontSize: '13px' }}
                     >
                       <option value="Pendiente de Asignación">Pendiente de Asignación</option>
                       {SECTORES_AUBASA.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      className="form-control"
+                      value={parsed.peaje}
+                      onChange={(e) => handlePeajeChange(prof.id, e.target.value)}
+                      disabled={prof.role === 'SGI' || parsed.baseSector === 'SGI'}
+                      style={{
+                        padding: '6px',
+                        fontSize: '13px',
+                        fontWeight: parsed.peaje ? 600 : 400,
+                        color: parsed.peaje ? '#0369a1' : 'inherit',
+                        backgroundColor: parsed.peaje ? '#f0f9ff' : 'white'
+                      }}
+                    >
+                      <option value="">Todo el sector (Todos los sitios)</option>
+                      {availablePeajes.map(p => (
+                        <option key={p.value} value={p.value}>📍 {p.label}</option>
+                      ))}
                     </select>
                   </td>
                   <td style={{ textAlign: 'center' }}>
@@ -275,10 +317,11 @@ export default function AdminUsers() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              );
+              })}
               {profiles.length === 0 && (
                 <tr>
-                  <td colSpan="4" style={{ textAlign: 'center', padding: '32px' }}>No hay usuarios registrados.</td>
+                  <td colSpan="5" style={{ textAlign: 'center', padding: '32px' }}>No hay usuarios registrados.</td>
                 </tr>
               )}
             </tbody>
