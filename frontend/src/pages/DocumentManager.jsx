@@ -846,6 +846,21 @@ export default function DocumentManager() {
     ]
   };
 
+  if (!isSGI) {
+    return (
+      <div className="module-container">
+        <div className="glass" style={{ padding: '40px', textAlign: 'center', marginTop: '32px' }}>
+          <FileText size={48} color="var(--accent-color)" style={{ marginBottom: '16px' }} />
+          <h2>Gestor Documental — Acceso Exclusivo SGI</h2>
+          <p style={{ color: 'var(--text-secondary)', maxWidth: '560px', margin: '12px auto 0', lineHeight: 1.6 }}>
+            La administración de la documentación oficial está reservada al área de <strong>SGI</strong>.
+            Podés realizar cualquier consulta sobre manuales, procedimientos e instructivos desde el <strong>Asistente SGI con IA (Bot)</strong> en el botón azul abajo a la derecha.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <style>{`

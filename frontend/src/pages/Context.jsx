@@ -8,7 +8,7 @@ import { listarContexto, guardarContexto, eliminarContexto } from '../lib/contex
 import { PARTES_INTERESADAS_CATALOGO } from '../lib/partesInteresadasData';
 
 export default function Context() {
-  const { userRole } = useAuth();
+  const { userRole, checkPermission } = useAuth();
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -28,10 +28,16 @@ export default function Context() {
     cargarItems();
   }, []);
 
-  const filteredItems = items.filter(r => 
-    r.riesgo.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    r.factorCritico.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredItems = items.filter(r => {
+    if (userRole !== 'SGI') {
+      const proc = (r.proceso || '').toLowerCase();
+      if (!proc.includes('todas') && !checkPermission(r.proceso)) return false;
+    }
+    return (
+      r.riesgo.toLowerCase().includes(searchTerm.toLowerCase()) || 
+      r.factorCritico.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  });
 
   const canEdit = () => {
     return userRole === 'SGI';

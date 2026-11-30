@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Pencil, Trash2, X, PlusCircle, Filter } from 'lucide-react';
 import { listarSistemasMetrics, guardarSistemasMetric, eliminarSistemasMetric } from '../lib/sistemasMetricsApi';
+import { useAuth } from '../contexts/AuthContext';
+import { matchesPeajeName } from '../lib/sectoresAubasa';
 
 const SITIOS = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui', 'Samborombón', 'Maipú', 'La Huella', 'Mar Chiquita', 'Gral. Madariaga'];
 
@@ -63,6 +65,7 @@ const emptyForm = (tipoKey) => {
 };
 
 const SistemasMetricsForms = () => {
+  const { userRole, userPeaje } = useAuth();
   const [tipoActivo, setTipoActivo] = useState('sitio');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -124,9 +127,13 @@ const SistemasMetricsForms = () => {
 
   const config = TIPOS[tipoActivo];
 
-  const displayedRows = filtroSitio
-    ? rows.filter(r => r.data?.sitio === filtroSitio)
+  const baseRows = (userRole !== 'SGI' && userPeaje)
+    ? rows.filter(r => Boolean(r.data?.sitio) && matchesPeajeName(userPeaje, r.data.sitio))
     : rows;
+
+  const displayedRows = filtroSitio
+    ? baseRows.filter(r => r.data?.sitio === filtroSitio)
+    : baseRows;
 
   return (
     <div className="module-container">

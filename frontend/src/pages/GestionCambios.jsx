@@ -153,11 +153,12 @@ export default function GestionCambios() {
     return matchesSearch && matchesStatus;
   });
 
-  // Estadísticas KPI
-  const total = cambios.length;
-  const aprobados = cambios.filter(c => c.aprobacion?.estado === 'Aprobado').length;
-  const enEvaluacion = cambios.filter(c => c.aprobacion?.estado === 'En Evaluación').length;
-  const tics = cambios.filter(c => c.origen?.incorporacionTics).length;
+  // Estadísticas KPI (sobre los cambios visibles para el usuario)
+  const misCambios = isSGI ? cambios : cambios.filter(c => checkPermission(c.areaProceso));
+  const total = misCambios.length;
+  const aprobados = misCambios.filter(c => c.aprobacion?.estado === 'Aprobado').length;
+  const enEvaluacion = misCambios.filter(c => c.aprobacion?.estado === 'En Evaluación').length;
+  const tics = misCambios.filter(c => c.origen?.incorporacionTics).length;
 
   return (
     <div className="module-container">

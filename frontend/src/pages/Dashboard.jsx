@@ -14,6 +14,7 @@ import { listarLegalesMetricsMultiples } from '../lib/legalesMetricsApi';
 import { listarSistemasMetricsMultiples } from '../lib/sistemasMetricsApi';
 import { listarInstitucionalesMetrics } from '../lib/institucionalesMetricsApi';
 import { useAuth } from '../contexts/AuthContext';
+import { matchesPeajeName } from '../lib/sectoresAubasa';
 
 // Datos Mock
 const dataOperaciones = [
@@ -52,7 +53,7 @@ const dataLegales = [
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { userRole, userSector } = useAuth();
+  const { userRole, userSector, userPeaje, checkPermission } = useAuth();
   const [activeGerencia, setActiveGerencia] = useState(null);
   const [comercialRows, setComercialRows] = useState({ quejas_reclamos: [], telepase: [], atencion: [], tiempo_respuesta: [] });
   const [comercialView, setComercialView] = useState('home');
@@ -317,6 +318,7 @@ const Dashboard = () => {
         .then(rows => {
           const valid = (rows || []).filter(r => {
             if (!r.fecha) return false;
+            if (userRole !== 'SGI' && userPeaje && r.data?.sitio && !matchesPeajeName(userPeaje, r.data.sitio)) return false;
             const d = new Date(r.fecha + 'T00:00:00');
             return d.getFullYear() === sistemasAnio;
           });
@@ -348,7 +350,11 @@ const Dashboard = () => {
         .then(rows => {
           const mo = { Enero:1,Febrero:2,Marzo:3,Abril:4,Mayo:5,Junio:6,Julio:7,Agosto:8,Septiembre:9,Octubre:10,Noviembre:11,Diciembre:12 };
           const transformed = (Array.isArray(rows) ? rows : [])
-            .filter(r => r.fecha)
+            .filter(r => {
+              if (!r.fecha) return false;
+              if (userRole !== 'SGI' && userPeaje && r.data?.sitio && !matchesPeajeName(userPeaje, r.data.sitio)) return false;
+              return true;
+            })
             .map(r => {
               const d = new Date(r.fecha + 'T00:00:00');
               return {
@@ -480,7 +486,8 @@ const Dashboard = () => {
             if (!userRole || userRole === 'SGI') return true;
             if (userSector === 'Operaciones SVIA') return item.key === 'operaciones_svia';
             if (userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP') return item.key === 'operaciones_spp';
-            return item.sector === userSector;
+            if (userSector === 'Operaciones SPP') return item.key === 'operaciones_spp' || item.key === 'operaciones_svia';
+            return checkPermission(item.sector, item.conc);
           }).map(({ key, label, Icon }, i) => (
             <button
               key={key}

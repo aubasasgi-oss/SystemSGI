@@ -13,7 +13,7 @@ import {
 import { getNivelBadge, nivelTexto } from '../lib/partesContexto';
 
 export default function PartesInteresadas() {
-  const { userRole } = useAuth();
+  const { userRole, checkPermission } = useAuth();
   const isSGI = userRole === 'SGI';
 
   const [loading, setLoading] = useState(true);
@@ -65,10 +65,25 @@ export default function PartesInteresadas() {
     }
   };
 
-  // Unificación oficial: las 13 Partes Interesadas con sus riesgos vinculados
+  // Unificación oficial: las 13 Partes Interesadas con sus riesgos vinculados (filtradas por sector si no es SGI)
   const partesUnificadas = useMemo(() => {
-    return unificarPartesInteresadasConRiesgos(itemsContexto);
-  }, [itemsContexto]);
+    const todas = unificarPartesInteresadasConRiesgos(itemsContexto);
+    if (isSGI) return todas;
+    return todas
+      .map(parte => {
+        const riesgosFiltrados = parte.riesgos.filter(r => {
+          const proc = `${r.proceso || ''} ${parte.procesoImpactado || ''} ${r.responsable || ''}`.toLowerCase();
+          if (proc.includes('todas')) return true;
+          return (
+            checkPermission(r.proceso) ||
+            checkPermission(parte.procesoImpactado) ||
+            checkPermission(r.responsable)
+          );
+        });
+        return { ...parte, riesgos: riesgosFiltrados };
+      })
+      .filter(p => p.riesgos.length > 0);
+  }, [itemsContexto, isSGI, checkPermission]);
 
   // Lista plana de filas para la Matriz Integral
   const filasMatrizIntegral = useMemo(() => {

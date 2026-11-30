@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Pencil, Trash2, X, PlusCircle } from 'lucide-react';
 import { listarComercialMetrics, guardarComercialMetric, eliminarComercialMetric } from '../lib/comercialMetricsApi';
+import { useAuth } from '../contexts/AuthContext';
+import { matchesPeajeName } from '../lib/sectoresAubasa';
 
 const CONCESIONES = ['BALP', 'SVIA'];
 const SITIOS = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui', 'Samborombón', 'Maipú', 'La Huella', 'Mar Chiquita', 'Gral. Madariaga'];
@@ -87,12 +89,17 @@ const emptyForm = (tipoKey) => {
 };
 
 const ComercialMetricsForms = () => {
+  const { userRole, userPeaje } = useAuth();
   const [tipoActivo, setTipoActivo] = useState('quejas_reclamos');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm('quejas_reclamos'));
   const [saveMsg, setSaveMsg] = useState('');
+
+  const displayedRows = (userRole !== 'SGI' && userPeaje)
+    ? rows.filter(r => !r.data?.sitio || matchesPeajeName(userPeaje, r.data.sitio))
+    : rows;
 
   const cargarFilas = (tipoKey) => {
     setLoading(true);
@@ -254,7 +261,7 @@ const ComercialMetricsForms = () => {
               </tr>
             </thead>
             <tbody>
-              {rows.map(row => (
+              {displayedRows.map(row => (
                 <tr key={row.id}>
                   <td>{row.fecha}</td>
                   {config.columnas(row.data).map((val, i) => <td key={i}>{val}</td>)}

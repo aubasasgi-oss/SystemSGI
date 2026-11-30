@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Pencil, Trash2, X, PlusCircle } from 'lucide-react';
 import { listarAsistenciaMetrics, guardarAsistenciaMetric, eliminarAsistenciaMetric } from '../lib/asistenciaMetricsApi';
+import { useAuth } from '../contexts/AuthContext';
+import { matchesPeajeName } from '../lib/sectoresAubasa';
 
 const SITIOS = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui', 'Samborombón', 'Maipú', 'La Huella', 'Mar Chiquita', 'Gral. Madariaga'];
 const MOVILES = ['Móvil 1', 'Móvil 2', 'Móvil 3', 'Móvil 4', 'Móvil 5'];
@@ -112,12 +114,17 @@ const emptyForm = (tipoKey) => {
 };
 
 const AsistenciaMetricsForms = () => {
+  const { userRole, userPeaje } = useAuth();
   const [tipoActivo, setTipoActivo] = useState('gestion_av1');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm('gestion_av1'));
   const [saveMsg, setSaveMsg] = useState('');
+
+  const displayedRows = (userRole !== 'SGI' && userPeaje)
+    ? rows.filter(r => !r.data?.base || matchesPeajeName(userPeaje, r.data.base))
+    : rows;
 
   const cargarFilas = (tipoKey) => {
     setLoading(true);
@@ -279,7 +286,7 @@ const AsistenciaMetricsForms = () => {
               </tr>
             </thead>
             <tbody>
-              {rows.map(row => (
+              {displayedRows.map(row => (
                 <tr key={row.id}>
                   <td>{row.fecha}</td>
                   {config.columnas(row.data).map((val, i) => <td key={i}>{val}</td>)}

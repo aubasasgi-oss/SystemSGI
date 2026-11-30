@@ -34,10 +34,12 @@ const Sidebar = () => {
           <span>Objetivos y Metas</span>
         </NavLink>
         
-        <NavLink to="/documents" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <FileText size={20} />
-          <span>Gestor Documental</span>
-        </NavLink>
+        {userRole === 'SGI' && (
+          <NavLink to="/documents" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            <FileText size={20} />
+            <span>Gestor Documental</span>
+          </NavLink>
+        )}
         
 
         <NavLink to="/internal-audits" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>

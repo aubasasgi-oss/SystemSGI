@@ -313,6 +313,12 @@ export default function InternalAudits() {
   }, [activeTab, viewMode, selectedSectorId, selectedInformeId, informeSubTab, capFilter]);
 
   const selectedInforme = informes.find(i => i.id === selectedInformeId) || null;
+  const visibleInformes = isSGI
+    ? informes
+    : informes.filter(inf => checkPermission(inf.sector, null, inf.lugar));
+  const visibleSectoresPrograma = isSGI
+    ? programa.sectores
+    : programa.sectores.filter(s => checkPermission(s.sector));
 
   const handleManualSave = async (customMessage = '') => {
     try {
@@ -643,7 +649,7 @@ export default function InternalAudits() {
             </tr>
           </thead>
           <tbody>
-            {programa.sectores.map((s, idx) => (
+            {visibleSectoresPrograma.map((s, idx) => (
               <tr key={s.id} onClick={() => openSectorial(s.id)} style={{ cursor: isEditing ? 'default' : 'pointer', backgroundColor: idx % 2 === 0 ? '#ffffff' : '#f8fafc' }} className={!isEditing ? "hover-row" : ""}>
                 <td style={{ border: '1px solid #cbd5e1', padding: '10px', textAlign: 'center' }}>{renderEditableText(s.ps, (v) => updateSector(s.id, 'ps', v), "1")}</td>
                 <td style={{ border: '1px solid #cbd5e1', padding: '10px' }}><strong>{renderEditableText(s.sector, (v) => updateSector(s.id, 'sector', v), "Gerencia...")}</strong></td>
@@ -952,7 +958,7 @@ export default function InternalAudits() {
     let totalOB = 0;
     let totalNC = 0;
     let totalOM = 0;
-    informes.forEach(inf => {
+    visibleInformes.forEach(inf => {
       const r = calcularResumenInforme(inf);
       totalCumple += r.cumple;
       totalOB += r.ob;
@@ -991,7 +997,7 @@ export default function InternalAudits() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '28px' }}>
           <div className="glass" style={{ padding: '18px 20px', borderLeft: '4px solid var(--accent-color)' }}>
             <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Informes Registrados</div>
-            <div style={{ fontSize: '28px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{informes.length}</div>
+            <div style={{ fontSize: '28px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>{visibleInformes.length}</div>
             <div style={{ fontSize: '12px', color: '#64748b' }}>Disponibles para consulta y PDF</div>
           </div>
           <div className="glass" style={{ padding: '18px 20px', borderLeft: '4px solid #16a34a' }}>
@@ -1013,7 +1019,7 @@ export default function InternalAudits() {
 
         {/* Grilla de Informes */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px' }}>
-          {informes.map(inf => {
+          {visibleInformes.map(inf => {
             const res = calcularResumenInforme(inf);
             return (
               <div
@@ -2030,7 +2036,7 @@ export default function InternalAudits() {
   // ============================================================================
   const renderTableroHallazgos = () => {
     const todosHallazgos = [];
-    informes.forEach(inf => {
+    visibleInformes.forEach(inf => {
       const res = calcularResumenInforme(inf);
       res.listaNC.forEach(nc => {
         todosHallazgos.push({
