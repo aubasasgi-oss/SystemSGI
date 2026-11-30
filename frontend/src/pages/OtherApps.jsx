@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { ExternalLink, Grid, ShieldAlert } from 'lucide-react';
+import { ExternalLink, Grid, ShieldAlert, ArrowLeft, Maximize2, Minimize2 } from 'lucide-react';
 
 const APPS_LIST = [
   {
@@ -26,7 +26,7 @@ const APPS_LIST = [
     name: 'SGI Mantenimiento',
     description: 'Gestión de mantenimiento y operaciones.',
     url: 'https://sgi-mantenimiento.onrender.com',
-    allowedSectors: ['SGI', 'Operaciones SPP'],
+    allowedSectors: ['ALL'],
     requiresSGI: false,
     color: '#f59e0b' // amber-500
   },
@@ -43,20 +43,181 @@ const APPS_LIST = [
 
 export default function OtherApps() {
   const { userRole, userSector } = useAuth();
+  const [activeApp, setActiveApp] = useState(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Filtrar aplicaciones según permisos del usuario
+  // Filtrar aplicaciones: Gestión SGI solo la ve SGI; todas las demás aparecen para todos los sectores
   const visibleApps = APPS_LIST.filter(app => {
-    if (userRole === 'SGI') return true; // SGI ve todo
-    if (app.allowedSectors.includes('ALL')) return true; // Todos ven las públicas
-    return app.allowedSectors.includes(userSector); // Filtro por sector
+    if (app.requiresSGI) {
+      return userRole === 'SGI' || userSector === 'SGI';
+    }
+    if (userRole === 'SGI') return true;
+    if (app.allowedSectors.includes('ALL')) return true;
+    return app.allowedSectors.includes(userSector);
   });
+
+  if (activeApp) {
+    return (
+      <div
+        className="module-container animate-fade-in"
+        style={
+          isFullscreen
+            ? {
+                position: 'fixed',
+                inset: 0,
+                zIndex: 9999,
+                backgroundColor: '#f8fafc',
+                display: 'flex',
+                flexDirection: 'column',
+                padding: '12px'
+              }
+            : {
+                display: 'flex',
+                flexDirection: 'column',
+                height: 'calc(100vh - 115px)',
+                minHeight: '640px'
+              }
+        }
+      >
+        <div
+          className="glass"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '12px 18px',
+            marginBottom: '12px',
+            borderRadius: '12px',
+            borderTop: `4px solid ${activeApp.color}`,
+            flexWrap: 'wrap',
+            gap: '12px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveApp(null);
+                setIsFullscreen(false);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'white',
+                color: 'var(--text-primary)',
+                fontWeight: 600,
+                fontSize: '13px',
+                cursor: 'pointer'
+              }}
+            >
+              <ArrowLeft size={16} />
+              Volver a Otras Aplicaciones
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span
+                style={{
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '50%',
+                  backgroundColor: activeApp.color,
+                  display: 'inline-block'
+                }}
+              />
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', color: 'var(--text-primary)' }}>
+                  {activeApp.name}
+                </h3>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  {activeApp.description}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(prev => !prev)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'white',
+                color: 'var(--text-primary)',
+                fontWeight: 500,
+                fontSize: '13px',
+                cursor: 'pointer'
+              }}
+              title={isFullscreen ? 'Salir de pantalla completa' : 'Ampliar ventana'}
+            >
+              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {isFullscreen ? 'Reducir ventana' : 'Ampliar ventana'}
+            </button>
+
+            <a
+              href={activeApp.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                borderRadius: '8px',
+                backgroundColor: activeApp.color,
+                color: 'white',
+                textDecoration: 'none',
+                fontWeight: 600,
+                fontSize: '13px'
+              }}
+            >
+              <ExternalLink size={15} />
+              Abrir en pestaña nueva
+            </a>
+          </div>
+        </div>
+
+        <div
+          className="glass"
+          style={{
+            flex: 1,
+            borderRadius: '12px',
+            overflow: 'hidden',
+            border: '1px solid var(--border-color)',
+            backgroundColor: 'white',
+            display: 'flex'
+          }}
+        >
+          <iframe
+            src={activeApp.url}
+            title={activeApp.name}
+            style={{
+              width: '100%',
+              height: '100%',
+              border: 'none',
+              flex: 1
+            }}
+            allow="clipboard-read; clipboard-write; fullscreen"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="module-container">
       <div className="module-header animate-fade-in">
         <div>
           <h2>Otras Aplicaciones</h2>
-          <p>Acceso directo a las diferentes plataformas del ecosistema SGI.</p>
+          <p>Acceso directo a las diferentes plataformas del ecosistema SGI (se abren integradas dentro del portal).</p>
         </div>
         <div style={{ padding: '8px', backgroundColor: 'var(--bg-primary)', borderRadius: '8px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
           <ShieldAlert size={16} />
@@ -71,11 +232,9 @@ export default function OtherApps() {
         marginTop: '24px'
       }} className="animate-fade-in delay-1">
         {visibleApps.map(app => (
-          <a
+          <div
             key={app.id}
-            href={app.url}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={() => setActiveApp(app)}
             className="glass"
             style={{
               padding: '24px',
@@ -84,6 +243,7 @@ export default function OtherApps() {
               gap: '16px',
               textDecoration: 'none',
               color: 'inherit',
+              cursor: 'pointer',
               transition: 'transform 0.2s ease, box-shadow 0.2s ease',
               borderTop: `4px solid ${app.color}`
             }}
@@ -105,7 +265,16 @@ export default function OtherApps() {
               }}>
                 <Grid size={24} />
               </div>
-              <ExternalLink size={20} color="var(--text-secondary)" />
+              <a
+                href={app.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                title="Abrir en una pestaña nueva"
+                style={{ color: 'var(--text-secondary)', padding: '4px' }}
+              >
+                <ExternalLink size={20} />
+              </a>
             </div>
             <div>
               <h3 style={{ margin: '0 0 8px 0', color: 'var(--text-primary)', fontSize: '18px' }}>{app.name}</h3>
@@ -119,11 +288,14 @@ export default function OtherApps() {
               borderTop: '1px solid var(--border-color)',
               fontSize: '12px',
               color: app.color,
-              fontWeight: '500'
+              fontWeight: '600',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
             }}>
-              Abrir aplicación →
+              <span>Abrir ventana aquí dentro →</span>
             </div>
-          </a>
+          </div>
         ))}
       </div>
       
