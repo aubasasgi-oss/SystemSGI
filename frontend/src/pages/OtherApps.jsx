@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { ExternalLink, Grid, ShieldAlert, ArrowLeft, Maximize2, Minimize2 } from 'lucide-react';
 
@@ -57,15 +58,17 @@ export default function OtherApps() {
   });
 
   if (activeApp) {
-    return (
+    const windowContent = (
       <div
-        className="module-container animate-fade-in"
         style={
           isFullscreen
             ? {
                 position: 'fixed',
-                inset: 0,
-                zIndex: 9999,
+                top: 0,
+                left: 0,
+                width: '100vw',
+                height: '100vh',
+                zIndex: 99999,
                 backgroundColor: '#f8fafc',
                 display: 'flex',
                 flexDirection: 'column',
@@ -74,8 +77,9 @@ export default function OtherApps() {
             : {
                 display: 'flex',
                 flexDirection: 'column',
-                height: 'calc(100vh - 115px)',
-                minHeight: '640px'
+                width: '100%',
+                height: 'calc(100vh - 180px)',
+                minHeight: '650px'
               }
         }
       >
@@ -85,12 +89,14 @@ export default function OtherApps() {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            padding: '12px 18px',
-            marginBottom: '12px',
+            padding: '10px 16px',
+            marginBottom: '10px',
             borderRadius: '12px',
             borderTop: `4px solid ${activeApp.color}`,
             flexWrap: 'wrap',
-            gap: '12px'
+            gap: '12px',
+            flexShrink: 0,
+            backgroundColor: '#ffffff'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -147,19 +153,19 @@ export default function OtherApps() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                padding: '8px 12px',
+                padding: '8px 14px',
                 borderRadius: '8px',
-                border: '1px solid var(--border-color)',
-                backgroundColor: 'white',
-                color: 'var(--text-primary)',
-                fontWeight: 500,
+                border: `1px solid ${activeApp.color}`,
+                backgroundColor: isFullscreen ? '#f1f5f9' : `${activeApp.color}15`,
+                color: isFullscreen ? 'var(--text-primary)' : activeApp.color,
+                fontWeight: 700,
                 fontSize: '13px',
                 cursor: 'pointer'
               }}
-              title={isFullscreen ? 'Salir de pantalla completa' : 'Ampliar ventana'}
+              title={isFullscreen ? 'Salir de pantalla completa' : 'Ocupar toda la pantalla'}
             >
               {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              {isFullscreen ? 'Reducir ventana' : 'Ampliar ventana'}
+              {isFullscreen ? 'Reducir ventana' : 'Ampliar a pantalla completa'}
             </button>
 
             <a
@@ -189,6 +195,9 @@ export default function OtherApps() {
           className="glass"
           style={{
             flex: 1,
+            width: '100%',
+            height: isFullscreen ? 'calc(100vh - 85px)' : 'calc(100vh - 255px)',
+            minHeight: '560px',
             borderRadius: '12px',
             overflow: 'hidden',
             border: '1px solid var(--border-color)',
@@ -202,14 +211,21 @@ export default function OtherApps() {
             style={{
               width: '100%',
               height: '100%',
+              minHeight: '560px',
               border: 'none',
-              flex: 1
+              display: 'block'
             }}
             allow="clipboard-read; clipboard-write; fullscreen"
           />
         </div>
       </div>
     );
+
+    if (isFullscreen && typeof document !== 'undefined') {
+      return createPortal(windowContent, document.body);
+    }
+
+    return windowContent;
   }
 
   return (
