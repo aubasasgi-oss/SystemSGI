@@ -75,9 +75,15 @@ export const AuthProvider = ({ children }) => {
 
       if (data) {
         const parsed = parseSectorAndPeaje(data.sector);
-        setUserRole(data.role);
+        // Si el usuario tiene un Peaje/Estación asignado o un sector distinto de SGI,
+        // siempre se restringe como rol 'Sector' aunque en la tabla haya quedado 'SGI' por error.
+        const isRestrictedSector =
+          Boolean(parsed.peaje) ||
+          (Boolean(parsed.baseSector) && parsed.baseSector !== 'SGI' && parsed.baseSector !== 'Pendiente de Asignación');
+        const effectiveRole = isRestrictedSector ? 'Sector' : data.role;
+        setUserRole(effectiveRole);
         setUserSector(parsed.baseSector);
-        setUserPeaje(data.role === 'SGI' ? '' : parsed.peaje);
+        setUserPeaje(effectiveRole === 'SGI' ? '' : parsed.peaje);
       } else {
         // Fallback por si no existe el perfil aún
         setUserRole('Sector');

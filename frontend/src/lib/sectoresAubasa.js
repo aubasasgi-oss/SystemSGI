@@ -32,20 +32,42 @@ export const PEAJES_AUBASA = [
 
 export function parseSectorAndPeaje(rawSector) {
   if (!rawSector) return { baseSector: 'Pendiente de Asignación', peaje: '' };
-  if (rawSector.includes('::')) {
-    const [base, peaje] = rawSector.split('::').map(s => s.trim());
-    return { baseSector: base || 'Pendiente de Asignación', peaje: peaje || '' };
+  const trimmed = rawSector.trim();
+  if (trimmed.includes('::')) {
+    const [base, peaje] = trimmed.split('::').map(s => s.trim());
+    const matchedPeaje = PEAJES_AUBASA.find(p => matchesPeajeName(peaje, p.value));
+    return {
+      baseSector: base || 'Pendiente de Asignación',
+      peaje: matchedPeaje ? matchedPeaje.value : (peaje || '')
+    };
   }
+  const lower = normStr(trimmed);
   for (const p of PEAJES_AUBASA) {
-    const suffix = ` - ${p.value}`;
-    if (rawSector.endsWith(suffix)) {
+    const pNorm = normStr(p.value).replace(/^gral\.?\s*/, '');
+    if (lower === pNorm || lower === normStr(p.value)) {
       return {
-        baseSector: rawSector.slice(0, -suffix.length).trim(),
+        baseSector: p.concesion === 'SVIA' ? 'Operaciones SVIA' : 'Operaciones BALP',
+        peaje: p.value
+      };
+    }
+    const suffixDash = ` - ${pNorm}`;
+    const suffixDashFull = ` - ${normStr(p.value)}`;
+    if (lower.endsWith(suffixDashFull) || lower.endsWith(suffixDash)) {
+      const idx = trimmed.lastIndexOf(' - ');
+      return {
+        baseSector: idx > 0 ? trimmed.slice(0, idx).trim() : (p.concesion === 'SVIA' ? 'Operaciones SVIA' : 'Operaciones BALP'),
+        peaje: p.value
+      };
+    }
+    if (lower.includes(`(${pNorm})`) || lower.includes(`(${normStr(p.value)})`)) {
+      const idx = trimmed.lastIndexOf('(');
+      return {
+        baseSector: idx > 0 ? trimmed.slice(0, idx).trim() : (p.concesion === 'SVIA' ? 'Operaciones SVIA' : 'Operaciones BALP'),
         peaje: p.value
       };
     }
   }
-  return { baseSector: rawSector.trim(), peaje: '' };
+  return { baseSector: trimmed, peaje: '' };
 }
 
 export function formatSectorWithPeaje(baseSector, peaje) {

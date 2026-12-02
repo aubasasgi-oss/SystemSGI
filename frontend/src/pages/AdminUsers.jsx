@@ -51,18 +51,28 @@ export default function AdminUsers() {
   };
 
   const handleRoleChange = (id, newRole) => {
-    setProfiles(prev => prev.map(p => p.id === id ? { ...p, role: newRole } : p));
+    setProfiles(prev => prev.map(p => {
+      if (p.id !== id) return p;
+      if (newRole === 'SGI') {
+        return { ...p, role: 'SGI', sector: 'SGI' };
+      }
+      const nextSector = p.sector === 'SGI' ? 'Pendiente de Asignación' : p.sector;
+      return { ...p, role: 'Sector', sector: nextSector };
+    }));
   };
 
   const handleSectorChange = (id, selectedValue) => {
     setProfiles(prev => prev.map(p => {
       if (p.id !== id) return p;
+      if (selectedValue === 'SGI') {
+        return { ...p, role: 'SGI', sector: 'SGI' };
+      }
       if (selectedValue.includes('::')) {
-        return { ...p, sector: selectedValue };
+        return { ...p, role: 'Sector', sector: selectedValue };
       }
       const parsed = parseSectorAndPeaje(p.sector);
-      const nextPeaje = selectedValue === 'SGI' ? '' : parsed.peaje;
-      return { ...p, sector: formatSectorWithPeaje(selectedValue, nextPeaje) };
+      const nextPeaje = selectedValue === 'Pendiente de Asignación' ? '' : parsed.peaje;
+      return { ...p, role: 'Sector', sector: formatSectorWithPeaje(selectedValue, nextPeaje) };
     }));
   };
 
@@ -70,19 +80,29 @@ export default function AdminUsers() {
     setProfiles(prev => prev.map(p => {
       if (p.id !== id) return p;
       const parsed = parseSectorAndPeaje(p.sector);
-      return { ...p, sector: formatSectorWithPeaje(parsed.baseSector, newPeaje) };
+      return {
+        ...p,
+        role: newPeaje ? 'Sector' : p.role,
+        sector: formatSectorWithPeaje(parsed.baseSector, newPeaje)
+      };
     }));
   };
 
   const saveProfile = async (id, role, sector) => {
     setSaveStatus('Guardando...');
     try {
+      const parsed = parseSectorAndPeaje(sector);
+      const mustBeSector = Boolean(parsed.peaje) || (parsed.baseSector && parsed.baseSector !== 'SGI' && parsed.baseSector !== 'Pendiente de Asignación');
+      const finalRole = mustBeSector ? 'Sector' : role;
+      const finalSector = finalRole === 'SGI' ? 'SGI' : sector;
+
       const { error } = await supabase
         .from('profiles')
-        .update({ role, sector })
+        .update({ role: finalRole, sector: finalSector })
         .eq('id', id);
 
       if (error) throw error;
+      setProfiles(prev => prev.map(p => p.id === id ? { ...p, role: finalRole, sector: finalSector } : p));
       setSaveStatus('¡Guardado!');
       setTimeout(() => setSaveStatus(''), 2000);
     } catch (err) {
@@ -96,10 +116,22 @@ export default function AdminUsers() {
     e.preventDefault();
     setCreating(true);
     try {
+      const sectorToSave = newRole === 'SGI'
+        ? 'SGI'
+        : newSector.includes('::')
+        ? newSector
+        : formatSectorWithPeaje(newSector, newPeaje);
+      const finalRole = sectorToSave === 'SGI' ? 'SGI' : 'Sector';
+
       const response = await fetch('/api/createUser', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: newEmail, password: newPassword })
+        body: JSON.stringify({
+          email: newEmail,
+          password: newPassword,
+          role: finalRole,
+          sector: sectorToSave
+        })
       });
       
       const result = await response.json();
@@ -109,10 +141,9 @@ export default function AdminUsers() {
       }
 
       if (result.user?.id) {
-        const sectorToSave = newRole === 'SGI' ? 'SGI' : formatSectorWithPeaje(newSector, newPeaje);
         await supabase
           .from('profiles')
-          .update({ role: newRole, sector: sectorToSave })
+          .update({ role: finalRole, sector: sectorToSave })
           .eq('id', result.user.id);
       }
 
@@ -217,20 +248,79 @@ export default function AdminUsers() {
             </div>
             <div className="form-group" style={{ marginBottom: 0, flex: '1 1 160px' }}>
               <label className="form-label">Rol</label>
-              <select className="form-control" value={newRole} onChange={e => setNewRole(e.target.value)}>
+              <select
+                className="form-control"
+                value={newRole}
+                onChange={e => {
+                  const r = e.target.value;
+                  setNewRole(r);
+                  if (r === 'SGI') {
+                    setNewSector('SGI');
+                    setNewPeaje('');
+                  } else if (newSector === 'SGI') {
+                    setNewSector('Operaciones SVIA');
+                  }
+                }}
+              >
                 <option value="Sector">Sector (Limitado)</option>
                 <option value="SGI">SGI (Administrador)</option>
               </select>
             </div>
             <div className="form-group" style={{ marginBottom: 0, flex: '1 1 200px' }}>
               <label className="form-label">Sector</label>
-              <select className="form-control" value={newSector} onChange={e => setNewSector(e.target.value)} disabled={newRole === 'SGI'}>
-                {SECTORES_AUBASA.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              <select
+                className="form-control"
+                value={newSector}
+                onChange={e => {
+                  const val = e.target.value;
+                  setNewSector(val);
+                  if (val === 'SGI') {
+                    setNewRole('SGI');
+                    setNewPeaje('');
+                  } else {
+                    setNewRole('Sector');
+                    if (val.includes('::')) {
+                      const p = parseSectorAndPeaje(val);
+                      setNewPeaje(p.peaje);
+                    }
+                  }
+                }}
+                disabled={newRole === 'SGI'}
+              >
+                <optgroup label="Sectores y Gerencias">
+                  {SECTORES_AUBASA.filter(s => s.value !== 'SGI').map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </optgroup>
+                <optgroup label="Operaciones SVIA — Por Peaje Individual">
+                  {PEAJES_AUBASA.filter(p => p.concesion === 'SVIA').map(p => (
+                    <option key={`new_svia_${p.value}`} value={`Operaciones SVIA :: ${p.value}`}>
+                      📍 Operaciones SVIA — Peaje {p.value}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Operaciones BALP — Por Peaje Individual">
+                  {PEAJES_AUBASA.filter(p => p.concesion === 'BALP').map(p => (
+                    <option key={`new_balp_${p.value}`} value={`Operaciones BALP :: ${p.value}`}>
+                      📍 Operaciones BALP — Peaje {p.value}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
             <div className="form-group" style={{ marginBottom: 0, flex: '1 1 200px' }}>
               <label className="form-label">Peaje / Sitio (Opcional)</label>
-              <select className="form-control" value={newPeaje} onChange={e => setNewPeaje(e.target.value)} disabled={newRole === 'SGI'}>
+              <select
+                className="form-control"
+                value={newPeaje}
+                onChange={e => {
+                  const p = e.target.value;
+                  setNewPeaje(p);
+                  if (newSector.includes('::')) {
+                    const base = parseSectorAndPeaje(newSector).baseSector;
+                    setNewSector(p ? formatSectorWithPeaje(base, p) : base);
+                  }
+                }}
+                disabled={newRole === 'SGI'}
+              >
                 <option value="">Todo el sector (Todos los sitios)</option>
                 {PEAJES_AUBASA.map(p => <option key={p.value} value={p.value}>📍 {p.label}</option>)}
               </select>
@@ -285,7 +375,11 @@ export default function AdminUsers() {
                   <td>
                     <select 
                       className="form-control" 
-                      value={parsed.peaje ? `${parsed.baseSector} :: ${parsed.peaje}` : parsed.baseSector} 
+                      value={
+                        parsed.peaje && (parsed.baseSector === 'Operaciones SVIA' || parsed.baseSector === 'Operaciones BALP')
+                          ? `${parsed.baseSector} :: ${parsed.peaje}`
+                          : parsed.baseSector
+                      } 
                       onChange={(e) => handleSectorChange(prof.id, e.target.value)}
                       style={{ padding: '6px', fontSize: '13px' }}
                     >
@@ -314,7 +408,7 @@ export default function AdminUsers() {
                       className="form-control"
                       value={parsed.peaje}
                       onChange={(e) => handlePeajeChange(prof.id, e.target.value)}
-                      disabled={prof.role === 'SGI' || parsed.baseSector === 'SGI'}
+                      disabled={parsed.baseSector === 'SGI'}
                       style={{
                         padding: '6px',
                         fontSize: '13px',

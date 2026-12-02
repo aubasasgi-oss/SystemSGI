@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método no permitido' });
   }
 
-  const { email, password } = req.body;
+  const { email, password, role, sector } = req.body;
 
   if (!email || !password) {
     return res.status(400).json({ error: 'Email y contraseña son obligatorios' });
@@ -49,6 +49,20 @@ export default async function handler(req, res) {
 
     if (error) {
       return res.status(400).json({ error: error.message });
+    }
+
+    if (data?.user?.id && (role || sector)) {
+      const targetSector = sector || 'Pendiente de Asignación';
+      const hasPeajeOrSector = targetSector.includes('::') || (targetSector !== 'SGI' && targetSector !== 'Pendiente de Asignación');
+      const targetRole = hasPeajeOrSector ? 'Sector' : (role || 'Sector');
+      await supabaseAdmin
+        .from('profiles')
+        .upsert({
+          id: data.user.id,
+          email: data.user.email || email,
+          role: targetRole,
+          sector: targetRole === 'SGI' ? 'SGI' : targetSector
+        });
     }
 
     return res.status(200).json({ success: true, user: data.user });
