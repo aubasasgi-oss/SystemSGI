@@ -58,19 +58,22 @@ const TIPOS = {
   },
 };
 
-const emptyForm = (tipoKey) => {
+const emptyForm = (tipoKey, lockedPeaje = '') => {
   const base = { fecha: '' };
-  TIPOS[tipoKey].campos.forEach(c => { base[c.id] = ''; });
+  TIPOS[tipoKey].campos.forEach(c => {
+    base[c.id] = (c.id === 'sitio' && lockedPeaje) ? lockedPeaje : '';
+  });
   return base;
 };
 
 const SistemasMetricsForms = () => {
   const { userRole, userPeaje } = useAuth();
+  const lockedPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : '';
   const [tipoActivo, setTipoActivo] = useState('sitio');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm('sitio'));
+  const [form, setForm] = useState(emptyForm('sitio', lockedPeaje));
   const [saveMsg, setSaveMsg] = useState('');
   const [filtroSitio, setFiltroSitio] = useState('');
 
@@ -85,21 +88,24 @@ const SistemasMetricsForms = () => {
   useEffect(() => {
     cargarFilas(tipoActivo);
     setEditingId(null);
-    setForm(emptyForm(tipoActivo));
+    setForm(emptyForm(tipoActivo, lockedPeaje));
     setFiltroSitio('');
-  }, [tipoActivo]);
+  }, [tipoActivo, lockedPeaje]);
 
-  const handleChange = (campoId, value) => setForm(prev => ({ ...prev, [campoId]: value }));
+  const handleChange = (campoId, value) => {
+    if (campoId === 'sitio' && lockedPeaje) return;
+    setForm(prev => ({ ...prev, [campoId]: value }));
+  };
 
   const handleEdit = (row) => {
     setEditingId(row.id);
-    setForm({ fecha: row.fecha, ...row.data });
+    setForm({ fecha: row.fecha, ...row.data, ...(lockedPeaje ? { sitio: lockedPeaje } : {}) });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setForm(emptyForm(tipoActivo));
+    setForm(emptyForm(tipoActivo, lockedPeaje));
   };
 
   const handleDelete = (row) => {
@@ -113,7 +119,8 @@ const SistemasMetricsForms = () => {
     const { fecha, ...resto } = form;
     const data = {};
     TIPOS[tipoActivo].campos.forEach(c => {
-      data[c.id] = c.type === 'number' ? (resto[c.id] === '' ? null : Number(resto[c.id])) : resto[c.id];
+      if (c.id === 'sitio' && lockedPeaje) data[c.id] = lockedPeaje;
+      else data[c.id] = c.type === 'number' ? (resto[c.id] === '' ? null : Number(resto[c.id])) : resto[c.id];
     });
     guardarSistemasMetric(tipoActivo, editingId, fecha, data)
       .then(() => {
@@ -127,20 +134,20 @@ const SistemasMetricsForms = () => {
 
   const config = TIPOS[tipoActivo];
 
-  const baseRows = (userRole !== 'SGI' && userPeaje)
-    ? rows.filter(r => Boolean(r.data?.sitio) && matchesPeajeName(userPeaje, r.data.sitio))
+  const baseRows = lockedPeaje
+    ? rows.filter(r => Boolean(r.data?.sitio) && matchesPeajeName(lockedPeaje, r.data.sitio))
     : rows;
 
-  const displayedRows = filtroSitio
-    ? baseRows.filter(r => r.data?.sitio === filtroSitio)
+  const displayedRows = (!lockedPeaje && filtroSitio)
+    ? baseRows.filter(r => matchesPeajeName(filtroSitio, r.data?.sitio))
     : baseRows;
 
   return (
     <div className="module-container">
       <div className="module-header animate-fade-in">
         <div>
-          <h2>Carga de Métricas - Gerencia de Tecnología y Sistemas</h2>
-          <p>Cada carga es un registro independiente que se puede editar o eliminar.</p>
+          <h2>Carga de Métricas - Gerencia de Tecnología y Sistemas{lockedPeaje ? ` — 📍 ${lockedPeaje}` : ''}</h2>
+          <p>{lockedPeaje ? `Mostrando y cargando exclusivamente registros de ${lockedPeaje}.` : 'Cada carga es un registro independiente que se puede editar o eliminar.'}</p>
         </div>
       </div>
 
@@ -164,19 +171,23 @@ const SistemasMetricsForms = () => {
               <label className="form-label">Fecha</label>
               <input type="date" className="form-control" value={form.fecha || ''} onChange={e => handleChange('fecha', e.target.value)} required />
             </div>
-            {config.campos.map(campo => (
+            {config.campos.map(campo => {
+              const isLockedSitio = campo.id === 'sitio' && Boolean(lockedPeaje);
+              const options = isLockedSitio ? [lockedPeaje] : campo.options;
+              return (
               <div key={campo.id} className="form-group" style={{ marginBottom: 0, minWidth: '180px', flex: campo.type === 'select' ? '0 1 220px' : '1 1 200px' }}>
                 <label className="form-label">{campo.label}</label>
                 {campo.type === 'select' ? (
-                  <select className="form-control" value={form[campo.id] || ''} onChange={e => handleChange(campo.id, e.target.value)} required>
-                    <option value="">Seleccionar sitio...</option>
-                    {campo.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                  <select className="form-control" value={isLockedSitio ? lockedPeaje : (form[campo.id] || '')} onChange={e => handleChange(campo.id, e.target.value)} disabled={isLockedSitio} required>
+                    {!isLockedSitio && <option value="">Seleccionar sitio...</option>}
+                    {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                   </select>
                 ) : (
                   <input type="number" step="any" className="form-control" placeholder="Valor..." value={form[campo.id] !== undefined ? form[campo.id] : ''} onChange={e => handleChange(campo.id, e.target.value)} required />
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
             {editingId && (
@@ -193,7 +204,7 @@ const SistemasMetricsForms = () => {
       </div>
 
       <div className="glass table-container animate-fade-in delay-1" style={{ overflowX: 'auto' }}>
-        {rows.length > 0 && (
+        {!lockedPeaje && baseRows.length > 0 && (
           <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary, #475569)', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Filter size={15} /> Filtrar tabla por sitio:
@@ -204,9 +215,9 @@ const SistemasMetricsForms = () => {
               onChange={e => setFiltroSitio(e.target.value)}
               style={{ maxWidth: '240px', padding: '6px 12px', fontSize: '13px' }}
             >
-              <option value="">Todos los sitios ({rows.length} registros)</option>
+              <option value="">Todos los sitios ({baseRows.length} registros)</option>
               {SITIOS.map(s => {
-                const cant = rows.filter(r => r.data?.sitio === s).length;
+                const cant = baseRows.filter(r => matchesPeajeName(s, r.data?.sitio)).length;
                 return <option key={s} value={s}>{s} ({cant})</option>;
               })}
             </select>
@@ -238,7 +249,9 @@ const SistemasMetricsForms = () => {
               {displayedRows.length === 0 && (
                 <tr>
                   <td colSpan={config.headers.length + 2} style={{ textAlign: 'center', padding: '32px' }}>
-                    {rows.length === 0
+                    {lockedPeaje
+                      ? `No hay cargas todavía para ${config.label} en ${lockedPeaje}.`
+                      : baseRows.length === 0
                       ? `No hay cargas todavía para ${config.label}.`
                       : `No hay registros cargados para el sitio "${filtroSitio}".`}
                   </td>

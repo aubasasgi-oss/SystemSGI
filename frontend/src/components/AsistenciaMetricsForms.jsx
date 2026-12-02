@@ -107,23 +107,31 @@ const TIPOS = {
   },
 };
 
-const emptyForm = (tipoKey) => {
+const emptyForm = (tipoKey, lockedPeaje = '') => {
   const base = { fecha: '' };
-  TIPOS[tipoKey].campos.forEach(c => { base[c.id] = ''; });
+  TIPOS[tipoKey].campos.forEach(c => {
+    base[c.id] = (c.id === 'base' && lockedPeaje) ? lockedPeaje : '';
+  });
   return base;
 };
 
 const AsistenciaMetricsForms = () => {
   const { userRole, userPeaje } = useAuth();
+  const lockedPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : '';
   const [tipoActivo, setTipoActivo] = useState('gestion_av1');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm('gestion_av1'));
+  const [form, setForm] = useState(emptyForm('gestion_av1', lockedPeaje));
   const [saveMsg, setSaveMsg] = useState('');
 
-  const displayedRows = (userRole !== 'SGI' && userPeaje)
-    ? rows.filter(r => !r.data?.base || matchesPeajeName(userPeaje, r.data.base))
+  const displayedRows = lockedPeaje
+    ? rows.filter(r => {
+        if (tipoActivo === 'serv_1er_aux') {
+          return Boolean(r.data?.base) && matchesPeajeName(lockedPeaje, r.data.base);
+        }
+        return !r.data?.base || matchesPeajeName(lockedPeaje, r.data.base);
+      })
     : rows;
 
   const cargarFilas = (tipoKey) => {
@@ -137,22 +145,23 @@ const AsistenciaMetricsForms = () => {
   useEffect(() => {
     cargarFilas(tipoActivo);
     setEditingId(null);
-    setForm(emptyForm(tipoActivo));
-  }, [tipoActivo]);
+    setForm(emptyForm(tipoActivo, lockedPeaje));
+  }, [tipoActivo, lockedPeaje]);
 
   const handleChange = (campoId, value) => {
+    if (campoId === 'base' && lockedPeaje) return;
     setForm(prev => ({ ...prev, [campoId]: value }));
   };
 
   const handleEdit = (row) => {
     setEditingId(row.id);
-    setForm({ fecha: row.fecha, ...row.data });
+    setForm({ fecha: row.fecha, ...row.data, ...(lockedPeaje && row.data?.base !== undefined ? { base: lockedPeaje } : {}) });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setForm(emptyForm(tipoActivo));
+    setForm(emptyForm(tipoActivo, lockedPeaje));
   };
 
   const handleDelete = (row) => {
@@ -169,7 +178,8 @@ const AsistenciaMetricsForms = () => {
     const { fecha, ...resto } = form;
     const data = {};
     TIPOS[tipoActivo].campos.forEach(c => {
-      data[c.id] = c.type === 'number' ? (resto[c.id] === '' ? null : Number(resto[c.id])) : resto[c.id];
+      if (c.id === 'base' && lockedPeaje) data[c.id] = lockedPeaje;
+      else data[c.id] = c.type === 'number' ? (resto[c.id] === '' ? null : Number(resto[c.id])) : resto[c.id];
     });
 
     guardarAsistenciaMetric(tipoActivo, editingId, fecha, data)
@@ -188,8 +198,8 @@ const AsistenciaMetricsForms = () => {
     <div className="module-container">
       <div className="module-header animate-fade-in">
         <div>
-          <h2>Carga de Métricas - Asistencia Vial</h2>
-          <p>Cada carga es un registro independiente que se puede editar o eliminar.</p>
+          <h2>Carga de Métricas - Asistencia Vial{lockedPeaje ? ` — 📍 Base ${lockedPeaje}` : ''}</h2>
+          <p>{lockedPeaje ? `Mostrando y cargando registros correspondientes a ${lockedPeaje}.` : 'Cada carga es un registro independiente que se puede editar o eliminar.'}</p>
         </div>
       </div>
 
@@ -226,18 +236,22 @@ const AsistenciaMetricsForms = () => {
               />
             </div>
 
-            {config.campos.map(campo => (
+            {config.campos.map(campo => {
+              const isLockedBase = campo.id === 'base' && Boolean(lockedPeaje);
+              const options = isLockedBase ? [lockedPeaje] : campo.options;
+              return (
               <div key={campo.id} className="form-group" style={{ marginBottom: 0, minWidth: '180px', flex: campo.type === 'select' ? '0 1 200px' : '1 1 180px' }}>
                 <label className="form-label">{campo.label}</label>
                 {campo.type === 'select' ? (
                   <select
                     className="form-control"
-                    value={form[campo.id] || ''}
+                    value={isLockedBase ? lockedPeaje : (form[campo.id] || '')}
                     onChange={e => handleChange(campo.id, e.target.value)}
+                    disabled={isLockedBase}
                     required
                   >
-                    <option value="">Seleccionar...</option>
-                    {campo.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    {!isLockedBase && <option value="">Seleccionar...</option>}
+                    {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                   </select>
                 ) : (
                   <input
@@ -251,7 +265,8 @@ const AsistenciaMetricsForms = () => {
                   />
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
@@ -300,10 +315,10 @@ const AsistenciaMetricsForms = () => {
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && (
+              {displayedRows.length === 0 && (
                 <tr>
                   <td colSpan={config.headers.length + 2} style={{ textAlign: 'center', padding: '32px' }}>
-                    No hay cargas todavía para {config.label}.
+                    No hay cargas todavía para {config.label}{lockedPeaje ? ` en ${lockedPeaje}` : ''}.
                   </td>
                 </tr>
               )}

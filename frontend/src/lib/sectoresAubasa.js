@@ -72,6 +72,12 @@ export function matchesPeajeName(userPeaje, itemSitio) {
   return u === it || u.includes(it) || it.includes(u);
 }
 
+export function getConcesionForPeaje(peaje) {
+  if (!peaje) return '';
+  const match = PEAJES_AUBASA.find(p => matchesPeajeName(peaje, p.value));
+  return match ? match.concesion : '';
+}
+
 export function matchesUserSector(userSector, userPeaje, itemSector, itemConcesion, itemSitio) {
   if (!userSector || userSector === 'Pendiente de Asignación') return false;
   if (userSector === 'SGI') return true;

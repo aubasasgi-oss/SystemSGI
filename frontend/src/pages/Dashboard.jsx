@@ -14,7 +14,7 @@ import { listarLegalesMetricsMultiples } from '../lib/legalesMetricsApi';
 import { listarSistemasMetricsMultiples } from '../lib/sistemasMetricsApi';
 import { listarInstitucionalesMetrics } from '../lib/institucionalesMetricsApi';
 import { useAuth } from '../contexts/AuthContext';
-import { matchesPeajeName } from '../lib/sectoresAubasa';
+import { matchesPeajeName, getConcesionForPeaje } from '../lib/sectoresAubasa';
 
 // Datos Mock
 const dataOperaciones = [
@@ -128,8 +128,8 @@ const Dashboard = () => {
       } else if (sec.includes('operaciones')) {
         setActiveGerencia('operaciones_spp');
         if (userPeaje) {
-          const isSviaPeaje = ['samboromb', 'maip', 'huella', 'madariaga', 'chiquita'].some(k => userPeaje.toLowerCase().includes(k));
-          setOperacionesConcesion(isSviaPeaje ? 'SVIA' : 'BALP');
+          const peajeConc = getConcesionForPeaje(userPeaje);
+          setOperacionesConcesion(peajeConc || 'Todas');
         } else {
           setOperacionesConcesion('Todas');
         }
@@ -152,9 +152,11 @@ const Dashboard = () => {
       }
 
       if (userPeaje) {
+        const peajeConc = getConcesionForPeaje(userPeaje);
         setOperacionesSitio(userPeaje);
         setSistemasSitio(userPeaje);
         setComercialFiltroSitio(userPeaje);
+        if (peajeConc) setComercialFiltroConcesion(peajeConc);
       }
     }
   }, [userRole, userSector, userPeaje]);
@@ -334,7 +336,7 @@ const Dashboard = () => {
         .then(rows => {
           const valid = (rows || []).filter(r => {
             if (!r.fecha) return false;
-            if (userRole !== 'SGI' && userPeaje && r.data?.sitio && !matchesPeajeName(userPeaje, r.data.sitio)) return false;
+            if (userRole !== 'SGI' && userPeaje && (!r.data?.sitio || !matchesPeajeName(userPeaje, r.data.sitio))) return false;
             const d = new Date(r.fecha + 'T00:00:00');
             return d.getFullYear() === sistemasAnio;
           });
@@ -371,6 +373,11 @@ const Dashboard = () => {
               if (userRole !== 'SGI' && userPeaje) {
                 return Boolean(r.data?.sitio) && matchesPeajeName(userPeaje, r.data.sitio);
               }
+              if (userRole !== 'SGI') {
+                const sec = (userSector || '').toLowerCase();
+                if (sec.includes('svia')) return getConcesionForPeaje(r.data?.sitio) === 'SVIA';
+                if (sec.includes('balp') || sec.includes('alp')) return getConcesionForPeaje(r.data?.sitio) === 'BALP';
+              }
               return true;
             })
             .map(r => {
@@ -387,7 +394,7 @@ const Dashboard = () => {
         })
         .catch(() => setOperacionesMetrics([]));
     }
-  }, [activeGerencia, operacionesAnio, userRole, userPeaje]);
+  }, [activeGerencia, operacionesAnio, userRole, userSector, userPeaje]);
 
   useEffect(() => {
     if (activeGerencia === 'rrhh') {
@@ -594,12 +601,18 @@ const Dashboard = () => {
     )).sort((a, b) => b - a);
 
     const lockedComercialPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : null;
-    const filtrarFilas = (rows) => rows.filter(r => {
+    const lockedComercialConc = lockedComercialPeaje ? getConcesionForPeaje(lockedComercialPeaje) : null;
+    const filtrarFilas = (rows, requireSitio = false) => rows.filter(r => {
       if (!r.fecha) return false;
       if (comercialFiltroAnio !== 'Todos' && String(new Date(r.fecha + 'T00:00:00').getFullYear()) !== comercialFiltroAnio) return false;
-      if (comercialFiltroConcesion !== 'Todas' && r.data?.concesion && r.data.concesion !== comercialFiltroConcesion) return false;
+      const effectiveConc = lockedComercialConc || comercialFiltroConcesion;
+      if (effectiveConc !== 'Todas' && r.data?.concesion && r.data.concesion !== effectiveConc) return false;
       if (lockedComercialPeaje) {
-        if (r.data?.sitio && !matchesPeajeName(lockedComercialPeaje, r.data.sitio)) return false;
+        if (requireSitio) {
+          if (!r.data?.sitio || !matchesPeajeName(lockedComercialPeaje, r.data.sitio)) return false;
+        } else if (r.data?.sitio && !matchesPeajeName(lockedComercialPeaje, r.data.sitio)) {
+          return false;
+        }
       } else if (comercialFiltroSitio !== 'Todos' && r.data?.sitio && !matchesPeajeName(comercialFiltroSitio, r.data.sitio)) {
         return false;
       }
@@ -620,7 +633,7 @@ const Dashboard = () => {
 
     const sum = (entries, field) => entries.reduce((acc, e) => acc + (Number(e[field]) || 0), 0);
 
-    const qrBuckets = bucketPorMes(filtrarFilas(comercialRows.quejas_reclamos));
+    const qrBuckets = bucketPorMes(filtrarFilas(comercialRows.quejas_reclamos, true));
     const tpBuckets = bucketPorMes(filtrarFilas(comercialRows.telepase));
     const atBuckets = bucketPorMes(filtrarFilas(comercialRows.atencion));
     const trBuckets = bucketPorMes(filtrarFilas(comercialRows.tiempo_respuesta));
@@ -699,11 +712,15 @@ const Dashboard = () => {
     if (comercialView === 'home') {
        return (
           <div className="animate-fade-in delay-1" style={{...bgStyle, position: 'relative', padding: '80px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'}}>
-             <button onClick={() => setActiveGerencia(null)} style={{ position: 'absolute', top: '20px', left: '20px', backgroundColor: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(10px)', color: 'white', padding: '10px 18px', fontSize: '13px', fontWeight: 700, borderRadius: '20px', border: '1px solid rgba(255,255,255,0.3)', cursor: 'pointer' }}>← Volver al Portal</button>
+             {(!userRole || userRole === 'SGI') && (
+               <button onClick={() => setActiveGerencia(null)} style={{ position: 'absolute', top: '20px', left: '20px', backgroundColor: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(10px)', color: 'white', padding: '10px 18px', fontSize: '13px', fontWeight: 700, borderRadius: '20px', border: '1px solid rgba(255,255,255,0.3)', cursor: 'pointer' }}>← Volver al Portal</button>
+             )}
              <div className="glass-panel" style={{ padding: '40px 80px', borderRadius: '24px', marginBottom: '60px', textAlign: 'center', background: 'rgba(255, 255, 255, 0.95)', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', border: '1px solid rgba(255,255,255,1)' }}>
                  <h1 style={{ color: '#0ea5e9', fontSize: '72px', fontWeight: '900', margin: 0, letterSpacing: '-2px', lineHeight: '1', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>AUBASA</h1>
                  <div style={{ width: '60px', height: '4px', background: '#0ea5e9', margin: '16px auto', borderRadius: '2px' }}></div>
-                 <p style={{ color: '#475569', margin: '0', fontSize: '15px', fontWeight: '700', letterSpacing: '2px' }}>AUTOPISTAS DE BUENOS AIRES S.A.</p>
+                 <p style={{ color: '#475569', margin: '0', fontSize: '15px', fontWeight: '700', letterSpacing: '2px' }}>
+                   AUTOPISTAS DE BUENOS AIRES S.A.{lockedComercialPeaje ? ` — 📍 ${lockedComercialPeaje.toUpperCase()}` : ''}
+                 </p>
              </div>
 
              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%', maxWidth: '450px' }}>
@@ -781,11 +798,17 @@ const Dashboard = () => {
            <button onClick={toggleFullscreen} className="btn-portal" style={{ padding: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Pantalla Completa">
              {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
            </button>
-           <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroConcesion} onChange={(e) => setComercialFiltroConcesion(e.target.value)}>
-             <option value="Todas">Concesión: Todas</option>
-             <option value="BALP">Concesión: BALP</option>
-             <option value="SVIA">Concesión: SVIA</option>
-           </select>
+           {lockedComercialConc ? (
+             <div className="form-control" style={{ width: '200px', margin: 0, backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: 700, display: 'flex', alignItems: 'center' }}>
+               Concesión: {lockedComercialConc}
+             </div>
+           ) : (
+             <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroConcesion} onChange={(e) => setComercialFiltroConcesion(e.target.value)}>
+               <option value="Todas">Concesión: Todas</option>
+               <option value="BALP">Concesión: BALP</option>
+               <option value="SVIA">Concesión: SVIA</option>
+             </select>
+           )}
            <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroAnio} onChange={(e) => setComercialFiltroAnio(e.target.value)}>
              <option value="Todos">Año: Todos</option>
              {aniosDisponibles.map(a => <option key={a} value={String(a)}>Año: {a}</option>)}
@@ -1623,12 +1646,12 @@ const Dashboard = () => {
 
     const matchConcesion = (sitio, conc) => {
       if (!conc || conc === 'Todas') return true;
-      const s = (sitio || '').toLowerCase();
+      if (!sitio) return false;
       if (conc === 'SVIA') {
-        return SITIOS_SVIA.some(x => x.toLowerCase() === s) || s.includes('madariaga');
+        return SITIOS_SVIA.some(x => matchesPeajeName(x, sitio));
       }
       if (conc === 'BALP') {
-        return SITIOS_BALP.some(x => x.toLowerCase() === s);
+        return SITIOS_BALP.some(x => matchesPeajeName(x, sitio));
       }
       return true;
     };
@@ -1737,17 +1760,22 @@ const Dashboard = () => {
               <div style={{ display: 'flex', backgroundColor: '#0ea5e9', borderRadius: '4px', overflow: 'hidden', flex: 1 }}>
                 <div style={{ padding: '6px 14px', color: 'white', fontWeight: 700, fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '85px' }}>Concesión</div>
                 <div style={{ display: 'flex', flex: 1 }}>
-                  {(userSector === 'Operaciones SVIA' 
-                    ? ['SVIA'] 
-                    : (userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP') 
-                    ? ['BALP'] 
-                    : ['Todas', 'BALP', 'SVIA']
-                  ).map(c => (
-                    <button key={c} onClick={() => { setOperacionesConcesion(c); if (!lockedUserPeaje) setOperacionesSitio('Todos'); }}
-                      style={{ flex: 1, padding: '6px 8px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '12px', background: operacionesConcesion === c ? '#334155' : '#93c5fd', color: operacionesConcesion === c ? 'white' : '#1e293b' }}>
-                      {c === 'BALP' ? 'BALP / ALP' : c}
-                    </button>
-                  ))}
+                  {(() => {
+                    const peajeConc = lockedUserPeaje ? getConcesionForPeaje(lockedUserPeaje) : '';
+                    const concesionesPermitidas = peajeConc
+                      ? [peajeConc]
+                      : userSector === 'Operaciones SVIA'
+                      ? ['SVIA']
+                      : (userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP')
+                      ? ['BALP']
+                      : ['Todas', 'BALP', 'SVIA'];
+                    return concesionesPermitidas.map(c => (
+                      <button key={c} onClick={() => { setOperacionesConcesion(c); if (!lockedUserPeaje) setOperacionesSitio('Todos'); }}
+                        style={{ flex: 1, padding: '6px 8px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '12px', background: operacionesConcesion === c ? '#334155' : '#93c5fd', color: operacionesConcesion === c ? 'white' : '#1e293b' }}>
+                        {c === 'BALP' ? 'BALP / ALP' : c}
+                      </button>
+                    ));
+                  })()}
                 </div>
               </div>
 
@@ -2356,6 +2384,7 @@ const Dashboard = () => {
   };
 
   const renderAsistencia = () => {
+    const lockedAsistenciaPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : null;
     const bgStyle = {
       backgroundColor: '#dbeafe',
       minHeight: '100vh',
@@ -2365,11 +2394,15 @@ const Dashboard = () => {
     if (asistenciaView === 'home') {
        return (
           <div className="animate-fade-in delay-1" style={{...bgStyle, position: 'relative', backgroundImage: 'linear-gradient(rgba(15, 23, 42, 0.75), rgba(15, 23, 42, 0.95)), url("https://images.unsplash.com/photo-1782754521601-19691d69c25f?q=80&w=2070&auto=format&fit=crop")', backgroundSize: 'cover', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'}}>
-             <button onClick={() => setActiveGerencia(null)} style={{ position: 'absolute', top: '20px', left: '20px', backgroundColor: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(10px)', color: 'white', padding: '10px 18px', fontSize: '13px', fontWeight: 700, borderRadius: '20px', border: '1px solid rgba(255,255,255,0.3)', cursor: 'pointer' }}>← Volver al Portal</button>
+             {(!userRole || userRole === 'SGI') && (
+               <button onClick={() => setActiveGerencia(null)} style={{ position: 'absolute', top: '20px', left: '20px', backgroundColor: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(10px)', color: 'white', padding: '10px 18px', fontSize: '13px', fontWeight: 700, borderRadius: '20px', border: '1px solid rgba(255,255,255,0.3)', cursor: 'pointer' }}>← Volver al Portal</button>
+             )}
              <div className="glass-panel" style={{ padding: '40px 80px', borderRadius: '24px', marginBottom: '60px', textAlign: 'center', background: 'rgba(255, 255, 255, 0.95)', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', border: '1px solid rgba(255,255,255,1)' }}>
                  <h1 style={{ color: '#0ea5e9', fontSize: '72px', fontWeight: '900', margin: 0, letterSpacing: '-2px', lineHeight: '1', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>AUBASA</h1>
                  <div style={{ width: '60px', height: '4px', background: '#0ea5e9', margin: '16px auto', borderRadius: '2px' }}></div>
-                 <p style={{ color: '#475569', margin: '0', fontSize: '15px', fontWeight: '700', letterSpacing: '2px' }}>GERENCIA DE ASISTENCIA VIAL</p>
+                 <p style={{ color: '#475569', margin: '0', fontSize: '15px', fontWeight: '700', letterSpacing: '2px' }}>
+                   GERENCIA DE ASISTENCIA VIAL{lockedAsistenciaPeaje ? ` — 📍 ${lockedAsistenciaPeaje.toUpperCase()}` : ''}
+                 </p>
              </div>
              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%', maxWidth: '450px' }}>
                  <button onClick={() => setAsistenciaView('sv')} className="btn-powerbi slide-in" style={{ animationDelay: '0.1s' }}>Gestión de Seguridad Vial</button>
@@ -2470,7 +2503,9 @@ const Dashboard = () => {
 
     const g1 = enAnio(asistenciaRows.gestion_av1);
     const fd = enAnio(asistenciaRows.factor_desempeno);
-    const s1a = enAnio(asistenciaRows.serv_1er_aux);
+    const s1a = enAnio(asistenciaRows.serv_1er_aux).filter(r =>
+      !lockedAsistenciaPeaje || (Boolean(r.data?.base) && matchesPeajeName(lockedAsistenciaPeaje, r.data.base))
+    );
     const sam = enAnio(asistenciaRows.serv_aux_mecanico);
 
     const g1Monthly = MESES.map((m, idx) => {
@@ -2765,7 +2800,12 @@ const Dashboard = () => {
           <p>Panel de visualización de indicadores clave de gestión</p>
         </div>
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-          {activeGerencia && (
+          {userRole && userRole !== 'SGI' && userPeaje && (
+            <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '6px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: 700 }}>
+              📍 Estación asignada: {userPeaje}
+            </span>
+          )}
+          {activeGerencia && (!userRole || userRole === 'SGI') && (
             <button className="btn btn-secondary" onClick={() => setActiveGerencia(null)}>
               Inicio
             </button>

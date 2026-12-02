@@ -374,24 +374,31 @@ const SectorMetrics = () => {
       case 'Operaciones BALP':
       case 'Operaciones ALP': return 'operaciones_spp';
       case 'CCM':
+      case 'Centro de Control y Monitoreo':
       case 'CCM Gestión Tránsito':
         return 'ccm_unificado';
       case 'Asistencia Vial':
+      case 'Ger. Prevención y Seguridad Integral':
+      case 'Prevención y Seguridad Vial':
       case 'Asistencia Vial Gestión':
       case 'Asistencia Vial 1° Aux':
       case 'Asistencia Vial Aux Mecánico':
         return 'asistencia_vial';
       case 'Gerencia de Mantenimiento-Taller Mecanico': 
+      case 'Taller Mecánico':
       case 'Mantenimiento':
         return 'mantenimiento';
-      case 'Gerencia de Recursos Humanos': return 'rrhh';
+      case 'Gerencia de Recursos Humanos':
+      case 'Recursos Humanos': return 'rrhh';
       case 'Gerencia de Compras': return 'compras';
       case 'Gerencia de Asuntos Legales': 
       case 'Asuntos Legales':
         return 'legales';
       case 'Gerencia Comercial': return 'comercial';
-      case 'SubGerencia de Relaciones Institucionales': return 'institucionales';
+      case 'SubGerencia de Relaciones Institucionales':
+      case 'Relaciones Institucionales': return 'institucionales';
       case 'Gerencia de Tecnologia y Sistemas': 
+      case 'Sistemas y Mantenimiento':
       case 'Sistemas':
         return 'sistemas';
       default: return 'none';

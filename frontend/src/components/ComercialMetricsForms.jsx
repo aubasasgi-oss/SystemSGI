@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Save, Pencil, Trash2, X, PlusCircle } from 'lucide-react';
 import { listarComercialMetrics, guardarComercialMetric, eliminarComercialMetric } from '../lib/comercialMetricsApi';
 import { useAuth } from '../contexts/AuthContext';
-import { matchesPeajeName } from '../lib/sectoresAubasa';
+import { matchesPeajeName, getConcesionForPeaje } from '../lib/sectoresAubasa';
 
 const CONCESIONES = ['BALP', 'SVIA'];
 const SITIOS = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui', 'Samborombón', 'Maipú', 'La Huella', 'Mar Chiquita', 'Gral. Madariaga'];
@@ -82,23 +82,37 @@ const TIPOS = {
   },
 };
 
-const emptyForm = (tipoKey) => {
+const emptyForm = (tipoKey, lockedPeaje = '', lockedConc = '') => {
   const base = { fecha: '' };
-  TIPOS[tipoKey].campos.forEach(c => { base[c.id] = ''; });
+  TIPOS[tipoKey].campos.forEach(c => {
+    if (c.id === 'sitio' && lockedPeaje) base[c.id] = lockedPeaje;
+    else if (c.id === 'concesion' && lockedConc) base[c.id] = lockedConc;
+    else base[c.id] = '';
+  });
   return base;
 };
 
 const ComercialMetricsForms = () => {
   const { userRole, userPeaje } = useAuth();
+  const lockedPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : '';
+  const lockedConc = lockedPeaje ? getConcesionForPeaje(lockedPeaje) : '';
   const [tipoActivo, setTipoActivo] = useState('quejas_reclamos');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm('quejas_reclamos'));
+  const [form, setForm] = useState(emptyForm('quejas_reclamos', lockedPeaje, lockedConc));
   const [saveMsg, setSaveMsg] = useState('');
 
-  const displayedRows = (userRole !== 'SGI' && userPeaje)
-    ? rows.filter(r => !r.data?.sitio || matchesPeajeName(userPeaje, r.data.sitio))
+  const displayedRows = lockedPeaje
+    ? rows.filter(r => {
+        if (tipoActivo === 'quejas_reclamos') {
+          return Boolean(r.data?.sitio) && matchesPeajeName(lockedPeaje, r.data.sitio);
+        }
+        if (lockedConc && r.data?.concesion) {
+          return r.data.concesion === lockedConc;
+        }
+        return !r.data?.sitio || matchesPeajeName(lockedPeaje, r.data.sitio);
+      })
     : rows;
 
   const cargarFilas = (tipoKey) => {
@@ -112,22 +126,29 @@ const ComercialMetricsForms = () => {
   useEffect(() => {
     cargarFilas(tipoActivo);
     setEditingId(null);
-    setForm(emptyForm(tipoActivo));
-  }, [tipoActivo]);
+    setForm(emptyForm(tipoActivo, lockedPeaje, lockedConc));
+  }, [tipoActivo, lockedPeaje, lockedConc]);
 
   const handleChange = (campoId, value) => {
+    if (campoId === 'sitio' && lockedPeaje) return;
+    if (campoId === 'concesion' && lockedConc) return;
     setForm(prev => ({ ...prev, [campoId]: value }));
   };
 
   const handleEdit = (row) => {
     setEditingId(row.id);
-    setForm({ fecha: row.fecha, ...row.data });
+    setForm({
+      fecha: row.fecha,
+      ...row.data,
+      ...(lockedPeaje && row.data?.sitio !== undefined ? { sitio: lockedPeaje } : {}),
+      ...(lockedConc && row.data?.concesion !== undefined ? { concesion: lockedConc } : {}),
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setForm(emptyForm(tipoActivo));
+    setForm(emptyForm(tipoActivo, lockedPeaje, lockedConc));
   };
 
   const handleDelete = (row) => {
@@ -144,7 +165,9 @@ const ComercialMetricsForms = () => {
     const { fecha, ...resto } = form;
     const data = {};
     TIPOS[tipoActivo].campos.forEach(c => {
-      data[c.id] = c.type === 'number' ? (resto[c.id] === '' ? null : Number(resto[c.id])) : resto[c.id];
+      if (c.id === 'sitio' && lockedPeaje) data[c.id] = lockedPeaje;
+      else if (c.id === 'concesion' && lockedConc) data[c.id] = lockedConc;
+      else data[c.id] = c.type === 'number' ? (resto[c.id] === '' ? null : Number(resto[c.id])) : resto[c.id];
     });
 
     guardarComercialMetric(tipoActivo, editingId, fecha, data)
@@ -163,8 +186,8 @@ const ComercialMetricsForms = () => {
     <div className="module-container">
       <div className="module-header animate-fade-in">
         <div>
-          <h2>Carga de Métricas - Gerencia Comercial</h2>
-          <p>Cada carga es un registro independiente que se puede editar o eliminar.</p>
+          <h2>Carga de Métricas - Gerencia Comercial{lockedPeaje ? ` — 📍 ${lockedPeaje}` : ''}</h2>
+          <p>{lockedPeaje ? `Mostrando y cargando exclusivamente registros de ${lockedPeaje}.` : 'Cada carga es un registro independiente que se puede editar o eliminar.'}</p>
         </div>
       </div>
 
@@ -201,18 +224,23 @@ const ComercialMetricsForms = () => {
               />
             </div>
 
-            {config.campos.map(campo => (
+            {config.campos.map(campo => {
+              const isLockedSitio = campo.id === 'sitio' && Boolean(lockedPeaje);
+              const isLockedConc = campo.id === 'concesion' && Boolean(lockedConc);
+              const options = isLockedSitio ? [lockedPeaje] : isLockedConc ? [lockedConc] : campo.options;
+              return (
               <div key={campo.id} className="form-group" style={{ marginBottom: 0, minWidth: '180px', flex: campo.type === 'select' ? '0 1 200px' : '1 1 180px' }}>
                 <label className="form-label">{campo.label}</label>
                 {campo.type === 'select' ? (
                   <select
                     className="form-control"
-                    value={form[campo.id] || ''}
+                    value={isLockedSitio ? lockedPeaje : isLockedConc ? lockedConc : (form[campo.id] || '')}
                     onChange={e => handleChange(campo.id, e.target.value)}
+                    disabled={isLockedSitio || isLockedConc}
                     required
                   >
-                    <option value="">Seleccionar...</option>
-                    {campo.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    {!(isLockedSitio || isLockedConc) && <option value="">Seleccionar...</option>}
+                    {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                   </select>
                 ) : (
                   <input
@@ -226,7 +254,8 @@ const ComercialMetricsForms = () => {
                   />
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
@@ -275,10 +304,10 @@ const ComercialMetricsForms = () => {
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && (
+              {displayedRows.length === 0 && (
                 <tr>
                   <td colSpan={config.headers.length + 2} style={{ textAlign: 'center', padding: '32px' }}>
-                    No hay cargas todavía para {config.label}.
+                    No hay cargas todavía para {config.label}{lockedPeaje ? ` en ${lockedPeaje}` : ''}.
                   </td>
                 </tr>
               )}

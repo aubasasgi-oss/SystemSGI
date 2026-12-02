@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Pencil, Trash2, X, PlusCircle } from 'lucide-react';
+import { Save, Pencil, Trash2, X, PlusCircle, Filter } from 'lucide-react';
 import { listarOperacionesMetrics, guardarOperacionesMetric, eliminarOperacionesMetric } from '../lib/operacionesMetricsApi';
 import { useAuth } from '../contexts/AuthContext';
 import { matchesPeajeName } from '../lib/sectoresAubasa';
@@ -23,11 +23,12 @@ const emptyForm = (defaultSitio = '') => ({ fecha: '', sitio: defaultSitio, hora
 
 const OperacionesMetricsForms = () => {
   const { userSector, userRole, userPeaje } = useAuth();
+  const lockedPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : '';
   const isSvia = userSector === 'Operaciones SVIA';
   const isBalp = userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP';
 
-  const sitiosDisponibles = (userRole !== 'SGI' && userPeaje)
-    ? [userPeaje]
+  const sitiosDisponibles = lockedPeaje
+    ? [lockedPeaje]
     : isSvia
     ? SITIOS_SVIA
     : isBalp
@@ -37,7 +38,8 @@ const OperacionesMetricsForms = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm(userRole !== 'SGI' && userPeaje ? userPeaje : ''));
+  const [form, setForm] = useState(emptyForm(lockedPeaje));
+  const [filtroSitio, setFiltroSitio] = useState('');
   const [saveMsg, setSaveMsg] = useState('');
 
   const cargarFilas = () => {
@@ -52,19 +54,26 @@ const OperacionesMetricsForms = () => {
     cargarFilas();
   }, []);
 
+  useEffect(() => {
+    if (lockedPeaje && !editingId) {
+      setForm(prev => ({ ...prev, sitio: lockedPeaje }));
+    }
+  }, [lockedPeaje, editingId]);
+
   const handleChange = (campoId, value) => {
+    if (campoId === 'sitio' && lockedPeaje) return;
     setForm(prev => ({ ...prev, [campoId]: value }));
   };
 
   const handleEdit = (row) => {
     setEditingId(row.id);
-    setForm({ fecha: row.fecha, ...row.data });
+    setForm({ fecha: row.fecha, ...row.data, sitio: lockedPeaje || row.data?.sitio || '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setForm(emptyForm(userRole !== 'SGI' && userPeaje ? userPeaje : ''));
+    setForm(emptyForm(lockedPeaje));
   };
 
   const handleDelete = (row) => {
@@ -80,7 +89,7 @@ const OperacionesMetricsForms = () => {
 
     const { fecha, ...resto } = form;
     const data = {
-      sitio: resto.sitio || null,
+      sitio: lockedPeaje || resto.sitio || null,
       horas_fuera: resto.horas_fuera === '' ? null : Number(resto.horas_fuera),
       horas_mensuales: resto.horas_mensuales === '' ? null : Number(resto.horas_mensuales),
     };
@@ -95,20 +104,22 @@ const OperacionesMetricsForms = () => {
       .catch(err => alert('Error al guardar: ' + err.message));
   };
 
-  const displayedRows = rows.filter(r => {
-    if (userRole !== 'SGI' && userPeaje) {
-      return Boolean(r.data?.sitio) && matchesPeajeName(userPeaje, r.data?.sitio);
+  const baseRows = rows.filter(r => {
+    if (lockedPeaje) {
+      return Boolean(r.data?.sitio) && matchesPeajeName(lockedPeaje, r.data?.sitio);
     }
     if (isSvia) {
-      const s = (r.data?.sitio || '').toLowerCase();
-      return SITIOS_SVIA.some(x => x.toLowerCase() === s) || s.includes('madariaga');
+      return Boolean(r.data?.sitio) && SITIOS_SVIA.some(x => matchesPeajeName(x, r.data?.sitio));
     }
     if (isBalp) {
-      const s = (r.data?.sitio || '').toLowerCase();
-      return SITIOS_BALP.some(x => x.toLowerCase() === s);
+      return Boolean(r.data?.sitio) && SITIOS_BALP.some(x => matchesPeajeName(x, r.data?.sitio));
     }
     return true;
   });
+
+  const displayedRows = (!lockedPeaje && filtroSitio)
+    ? baseRows.filter(r => matchesPeajeName(filtroSitio, r.data?.sitio))
+    : baseRows;
 
   return (
     <div className="module-container">
@@ -118,9 +129,12 @@ const OperacionesMetricsForms = () => {
             Carga de Métricas - Sistema de Percepción de Peaje (SPP)
             {isSvia && ' (Concesión SVIA)'}
             {isBalp && ' (Concesión BALP / ALP)'}
+            {lockedPeaje && ` — 📍 ${lockedPeaje}`}
           </h2>
           <p>
-            {isSvia
+            {lockedPeaje
+              ? `Mostrando y cargando exclusivamente registros de la estación ${lockedPeaje}.`
+              : isSvia
               ? 'Registros correspondientes a las estaciones del Corredor Atlántico (SVIA).'
               : isBalp
               ? 'Registros correspondientes a las estaciones de Autopista Buenos Aires - La Plata (Dock Sud, Hudson, Bernal, Quilmes, Berazategui).'
@@ -152,11 +166,12 @@ const OperacionesMetricsForms = () => {
               <label className="form-label">Sitio</label>
               <select
                 className="form-control"
-                value={form.sitio || ''}
+                value={lockedPeaje || form.sitio || ''}
                 onChange={e => handleChange('sitio', e.target.value)}
+                disabled={Boolean(lockedPeaje)}
                 required
               >
-                <option value="">Seleccionar estación...</option>
+                {!lockedPeaje && <option value="">Seleccionar estación...</option>}
                 {sitiosDisponibles.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
@@ -217,6 +232,25 @@ const OperacionesMetricsForms = () => {
       </div>
 
       <div className="glass table-container animate-fade-in delay-1" style={{ overflowX: 'auto' }}>
+        {!lockedPeaje && baseRows.length > 0 && (
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary, #475569)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Filter size={15} /> Filtrar por estación:
+            </span>
+            <select
+              className="form-control"
+              value={filtroSitio}
+              onChange={e => setFiltroSitio(e.target.value)}
+              style={{ maxWidth: '260px', padding: '6px 12px', fontSize: '13px' }}
+            >
+              <option value="">Todas las estaciones ({baseRows.length} registros)</option>
+              {sitiosDisponibles.map(s => {
+                const cant = baseRows.filter(r => matchesPeajeName(s, r.data?.sitio)).length;
+                return <option key={s} value={s}>{s} ({cant})</option>;
+              })}
+            </select>
+          </div>
+        )}
         {loading ? (
           <div style={{ padding: '32px', textAlign: 'center' }}>Cargando...</div>
         ) : (
@@ -257,7 +291,7 @@ const OperacionesMetricsForms = () => {
               {displayedRows.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: '32px' }}>
-                    No hay cargas todavía para {isSvia ? 'SVIA' : isBalp ? 'BALP' : 'el SPP'}.
+                    No hay cargas todavía para {lockedPeaje || (filtroSitio ? filtroSitio : isSvia ? 'SVIA' : isBalp ? 'BALP' : 'el SPP')}.
                   </td>
                 </tr>
               )}
