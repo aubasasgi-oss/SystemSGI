@@ -86,6 +86,7 @@ const Dashboard = () => {
   const [operacionesAnio, setOperacionesAnio] = useState(new Date().getFullYear());
   const [operacionesTrimestre, setOperacionesTrimestre] = useState(null);
   const [operacionesConcesion, setOperacionesConcesion] = useState('Todas');
+  const [operacionesSitio, setOperacionesSitio] = useState('Todos');
   
   const [rrhhMetrics, setRrhhMetrics] = useState([]);
   const [rrhhAnio, setRrhhAnio] = useState(new Date().getFullYear());
@@ -117,31 +118,46 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (userRole && userRole !== 'SGI') {
-      if (userSector === 'Operaciones SVIA') {
+      const sec = (userSector || '').toLowerCase();
+      if (sec.includes('svia')) {
         setActiveGerencia('operaciones_spp');
         setOperacionesConcesion('SVIA');
-      } else if (userSector === 'Operaciones BALP' || userSector === 'Operaciones ALP') {
+      } else if (sec.includes('balp') || sec.includes('alp')) {
         setActiveGerencia('operaciones_spp');
         setOperacionesConcesion('BALP');
-      } else if (userSector === 'Gerencia Comercial') {
+      } else if (sec.includes('operaciones')) {
+        setActiveGerencia('operaciones_spp');
+        if (userPeaje) {
+          const isSviaPeaje = ['samboromb', 'maip', 'huella', 'madariaga', 'chiquita'].some(k => userPeaje.toLowerCase().includes(k));
+          setOperacionesConcesion(isSviaPeaje ? 'SVIA' : 'BALP');
+        } else {
+          setOperacionesConcesion('Todas');
+        }
+      } else if (sec.includes('comercial')) {
         setActiveGerencia('comercial');
-      } else if (userSector === 'Prevención y Seguridad Vial') {
+      } else if (sec.includes('asistencia') || sec.includes('prevenci') || sec.includes('seguridad')) {
         setActiveGerencia('asistencia');
-      } else if (userSector === 'Centro de Control y Monitoreo') {
+      } else if (sec.includes('ccm') || sec.includes('monitoreo')) {
         setActiveGerencia('ccm');
-      } else if (userSector === 'Taller Mecánico') {
+      } else if (sec.includes('mantenimiento') || sec.includes('taller')) {
         setActiveGerencia('mantenimiento');
-      } else if (userSector === 'Relaciones Institucionales') {
+      } else if (sec.includes('institucional')) {
         setActiveGerencia('institucionales');
-      } else if (userSector === 'Recursos Humanos') {
+      } else if (sec.includes('recursos humanos') || sec.includes('rrhh')) {
         setActiveGerencia('rrhh');
-      } else if (userSector === 'Asuntos Legales') {
+      } else if (sec.includes('legal')) {
         setActiveGerencia('legales');
-      } else if (userSector === 'Sistemas y Mantenimiento') {
+      } else if (sec.includes('sistema')) {
         setActiveGerencia('sistemas');
       }
+
+      if (userPeaje) {
+        setOperacionesSitio(userPeaje);
+        setSistemasSitio(userPeaje);
+        setComercialFiltroSitio(userPeaje);
+      }
     }
-  }, [userRole, userSector]);
+  }, [userRole, userSector, userPeaje]);
 
   useEffect(() => {
     if (activeGerencia === 'comercial') {
@@ -341,7 +357,7 @@ const Dashboard = () => {
         })
         .catch(() => setSistemasMetrics([]));
     }
-  }, [activeGerencia, sistemasAnio]);
+  }, [activeGerencia, sistemasAnio, userRole, userPeaje]);
 
   useEffect(() => {
     if (activeGerencia === 'operaciones_spp') {
@@ -352,7 +368,9 @@ const Dashboard = () => {
           const transformed = (Array.isArray(rows) ? rows : [])
             .filter(r => {
               if (!r.fecha) return false;
-              if (userRole !== 'SGI' && userPeaje && r.data?.sitio && !matchesPeajeName(userPeaje, r.data.sitio)) return false;
+              if (userRole !== 'SGI' && userPeaje) {
+                return Boolean(r.data?.sitio) && matchesPeajeName(userPeaje, r.data.sitio);
+              }
               return true;
             })
             .map(r => {
@@ -369,7 +387,7 @@ const Dashboard = () => {
         })
         .catch(() => setOperacionesMetrics([]));
     }
-  }, [activeGerencia, operacionesAnio]);
+  }, [activeGerencia, operacionesAnio, userRole, userPeaje]);
 
   useEffect(() => {
     if (activeGerencia === 'rrhh') {
@@ -575,11 +593,16 @@ const Dashboard = () => {
       todasLasFilas.filter(r => r.fecha).map(r => new Date(r.fecha + 'T00:00:00').getFullYear())
     )).sort((a, b) => b - a);
 
+    const lockedComercialPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : null;
     const filtrarFilas = (rows) => rows.filter(r => {
       if (!r.fecha) return false;
       if (comercialFiltroAnio !== 'Todos' && String(new Date(r.fecha + 'T00:00:00').getFullYear()) !== comercialFiltroAnio) return false;
       if (comercialFiltroConcesion !== 'Todas' && r.data?.concesion && r.data.concesion !== comercialFiltroConcesion) return false;
-      if (comercialFiltroSitio !== 'Todos' && r.data?.sitio && r.data.sitio !== comercialFiltroSitio) return false;
+      if (lockedComercialPeaje) {
+        if (r.data?.sitio && !matchesPeajeName(lockedComercialPeaje, r.data.sitio)) return false;
+      } else if (comercialFiltroSitio !== 'Todos' && r.data?.sitio && !matchesPeajeName(comercialFiltroSitio, r.data.sitio)) {
+        return false;
+      }
       return true;
     });
 
@@ -767,10 +790,16 @@ const Dashboard = () => {
              <option value="Todos">Año: Todos</option>
              {aniosDisponibles.map(a => <option key={a} value={String(a)}>Año: {a}</option>)}
            </select>
-           <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroSitio} onChange={(e) => setComercialFiltroSitio(e.target.value)}>
-             <option value="Todos">Sitio: Todos</option>
-             {SITIOS_COMERCIAL.map(s => <option key={s} value={s}>{s}</option>)}
-           </select>
+           {lockedComercialPeaje ? (
+             <div className="form-control" style={{ width: '200px', margin: 0, backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: 700, display: 'flex', alignItems: 'center' }}>
+               📍 {lockedComercialPeaje}
+             </div>
+           ) : (
+             <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroSitio} onChange={(e) => setComercialFiltroSitio(e.target.value)}>
+               <option value="Todos">Sitio: Todos</option>
+               {SITIOS_COMERCIAL.map(s => <option key={s} value={s}>{s}</option>)}
+             </select>
+           )}
         </div>
 
         {comercialView === 'atencion' && (
@@ -1590,6 +1619,7 @@ const Dashboard = () => {
 
     const SITIOS_SVIA = ['Samborombón', 'Maipú', 'La Huella', 'Madariaga', 'Mar Chiquita'];
     const SITIOS_BALP = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui'];
+    const lockedUserPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : null;
 
     const matchConcesion = (sitio, conc) => {
       if (!conc || conc === 'Todas') return true;
@@ -1603,9 +1633,25 @@ const Dashboard = () => {
       return true;
     };
 
-    const filteredByConc = operacionesConcesion === 'Todas'
-      ? operacionesMetrics
-      : operacionesMetrics.filter(m => matchConcesion(m.data?.op_spp?.sitio, operacionesConcesion));
+    const allSitiosForConc = operacionesConcesion === 'SVIA'
+      ? SITIOS_SVIA
+      : operacionesConcesion === 'BALP'
+      ? SITIOS_BALP
+      : [...SITIOS_BALP, ...SITIOS_SVIA];
+
+    const activeSitioFilter = lockedUserPeaje || (operacionesSitio !== 'Todos' ? operacionesSitio : null);
+
+    const filteredByConc = operacionesMetrics.filter(m => {
+      const s = m.data?.op_spp?.sitio;
+      if (lockedUserPeaje) {
+        return Boolean(s) && matchesPeajeName(lockedUserPeaje, s);
+      }
+      if (operacionesConcesion !== 'Todas' && !matchConcesion(s, operacionesConcesion)) return false;
+      if (activeSitioFilter) {
+        return Boolean(s) && matchesPeajeName(activeSitioFilter, s);
+      }
+      return true;
+    });
 
     const filtered = operacionesTrimestre
       ? filteredByConc.filter(m => TRIM_MESES[operacionesTrimestre]?.includes(m.month))
@@ -1615,12 +1661,12 @@ const Dashboard = () => {
     const totMensuales = filtered.reduce((a, m) => a + Number(m.data?.op_spp?.horas_mensuales || 0), 0);
     const pctGral = totMensuales > 0 ? (totFuera / totMensuales) * 100 : 0;
 
-    // Sitios según la concesión elegida
-    const targetSitios = operacionesConcesion === 'SVIA'
-      ? SITIOS_SVIA
-      : operacionesConcesion === 'BALP'
-      ? SITIOS_BALP
-      : [...SITIOS_BALP, ...SITIOS_SVIA];
+    // Sitios visibles en la tabla: si el usuario tiene Peaje asignado, SOLO ve su propio peaje
+    const targetSitios = lockedUserPeaje
+      ? [allSitiosForConc.find(s => matchesPeajeName(lockedUserPeaje, s)) || lockedUserPeaje]
+      : activeSitioFilter
+      ? [allSitiosForConc.find(s => matchesPeajeName(activeSitioFilter, s)) || activeSitioFilter]
+      : allSitiosForConc;
 
     const siteDataMap = {};
     targetSitios.forEach(s => {
@@ -1630,7 +1676,8 @@ const Dashboard = () => {
     filtered.forEach(m => {
       const rawSitio = m.data?.op_spp?.sitio;
       if (!rawSitio) return;
-      const matchedKey = targetSitios.find(s => s.toLowerCase() === rawSitio.toLowerCase() || (s.includes('Madariaga') && rawSitio.toLowerCase().includes('madariaga')));
+      const matchedKey = targetSitios.find(s => matchesPeajeName(s, rawSitio));
+      if (!matchedKey && (lockedUserPeaje || activeSitioFilter)) return;
       const key = matchedKey || rawSitio;
       if (!siteDataMap[key]) {
         siteDataMap[key] = { sitio: key, horas_fuera: 0, horas_mensuales: 0, hasData: false };
@@ -1676,6 +1723,7 @@ const Dashboard = () => {
               SISTEMA DE PERCEPCION<br/>DE PEAJE
               <div style={{ fontSize: '12px', color: '#0284c7', fontWeight: 800, marginTop: '2px', textTransform: 'uppercase' }}>
                 {operacionesConcesion === 'Todas' ? 'Consolidado General' : `Concesión ${operacionesConcesion === 'BALP' ? 'BALP / ALP' : operacionesConcesion}`}
+                {lockedUserPeaje ? ` — 📍 ${lockedUserPeaje}` : (activeSitioFilter ? ` — 📍 ${activeSitioFilter}` : '')}
               </div>
             </div>
           </div>
@@ -1695,7 +1743,7 @@ const Dashboard = () => {
                     ? ['BALP'] 
                     : ['Todas', 'BALP', 'SVIA']
                   ).map(c => (
-                    <button key={c} onClick={() => setOperacionesConcesion(c)}
+                    <button key={c} onClick={() => { setOperacionesConcesion(c); if (!lockedUserPeaje) setOperacionesSitio('Todos'); }}
                       style={{ flex: 1, padding: '6px 8px', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '12px', background: operacionesConcesion === c ? '#334155' : '#93c5fd', color: operacionesConcesion === c ? 'white' : '#1e293b' }}>
                       {c === 'BALP' ? 'BALP / ALP' : c}
                     </button>
@@ -1723,6 +1771,27 @@ const Dashboard = () => {
                     {t}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', backgroundColor: '#0ea5e9', borderRadius: '4px', overflow: 'hidden' }}>
+              <div style={{ padding: '6px 14px', color: 'white', fontWeight: 700, fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '85px' }}>Peaje</div>
+              <div style={{ display: 'flex', flex: 1, flexWrap: 'wrap' }}>
+                {lockedUserPeaje ? (
+                  <div style={{ flex: 1, padding: '6px 12px', backgroundColor: '#334155', color: 'white', fontWeight: 700, fontSize: '12px', textAlign: 'center' }}>
+                    📍 {lockedUserPeaje} (Solo tu peaje asignado)
+                  </div>
+                ) : (
+                  <>
+                    <button onClick={() => setOperacionesSitio('Todos')} style={{ padding: '6px 10px', border: 'none', borderLeft: '1px solid #64748b', cursor: 'pointer', fontWeight: 700, fontSize: '11.5px', background: operacionesSitio === 'Todos' ? '#334155' : '#475569', color: 'white' }}>Todos</button>
+                    {allSitiosForConc.map(s => (
+                      <button key={s} onClick={() => setOperacionesSitio(s)}
+                        style={{ flex: 1, padding: '6px 8px', border: 'none', borderLeft: '1px solid #64748b', cursor: 'pointer', fontWeight: 700, fontSize: '11.5px', background: operacionesSitio === s ? '#334155' : '#475569', color: 'white', whiteSpace: 'nowrap' }}>
+                        {s}
+                      </button>
+                    ))}
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -1944,18 +2013,23 @@ const Dashboard = () => {
   const renderSistemas = () => {
     const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
     const SITIOS = ['Dock Sud', 'Hudson', 'Bernal', 'Quilmes', 'Berazategui', 'Samborombón', 'Maipú', 'La Huella', 'Mar Chiquita', 'Gral. Madariaga'];
+    const lockedSistemasPeaje = userRole !== 'SGI' && userPeaje ? userPeaje : null;
 
     // Preventivo (pmp y sitio)
     const pmpRows = sistemasMetrics.filter(r => r.tipo === 'pmp' || r.tipo === 'sitio');
-    const pmpFiltered = sistemasSitio === 'Seleccionar todo'
+    const pmpFiltered = lockedSistemasPeaje
+      ? pmpRows.filter(r => Boolean(r.sitio) && matchesPeajeName(lockedSistemasPeaje, r.sitio))
+      : sistemasSitio === 'Seleccionar todo'
       ? pmpRows
-      : pmpRows.filter(r => r.sitio === sistemasSitio);
+      : pmpRows.filter(r => matchesPeajeName(sistemasSitio, r.sitio));
 
     // Tickets
     const ticketRows = sistemasMetrics.filter(r => r.tipo === 'tickets');
-    const ticketFiltered = sistemasSitio === 'Seleccionar todo'
+    const ticketFiltered = lockedSistemasPeaje
+      ? ticketRows.filter(r => Boolean(r.sitio) && matchesPeajeName(lockedSistemasPeaje, r.sitio))
+      : sistemasSitio === 'Seleccionar todo'
       ? ticketRows
-      : ticketRows.filter(r => r.sitio === sistemasSitio);
+      : ticketRows.filter(r => matchesPeajeName(sistemasSitio, r.sitio));
 
     // Gauges (filtrados por Mes y Sitio)
     const pmpGauges = sistemasMes ? pmpFiltered.filter(r => r.month === sistemasMes) : pmpFiltered;
@@ -2009,7 +2083,9 @@ const Dashboard = () => {
         {/* Top Bar */}
         <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', alignItems: 'stretch' }}>
           <div style={{ backgroundColor: '#f1f5f9', padding: '12px 24px', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '10px', minWidth: '380px' }}>
-            <button onClick={() => setActiveGerencia(null)} style={{ flexShrink: 0, backgroundColor: '#e2e8f0', color: '#0ea5e9', width: '32px', height: '32px', borderRadius: '4px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>🏠</button>
+            {(!userRole || userRole === 'SGI') && (
+              <button onClick={() => setActiveGerencia(null)} style={{ flexShrink: 0, backgroundColor: '#e2e8f0', color: '#0ea5e9', width: '32px', height: '32px', borderRadius: '4px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>🏠</button>
+            )}
             <div style={{ flex: 1, textAlign: 'center', color: '#64748b', fontWeight: 900, fontSize: '16px', lineHeight: '1.2', textTransform: 'uppercase' }}>PLAN DE MANTENIMIENTO<br/>- GERENCIA DE SISTEMAS</div>
           </div>
           
@@ -2053,23 +2129,29 @@ const Dashboard = () => {
             
             <div style={{ backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
               {hdr('Sitio', '#0ea5e9')}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', padding: '4px', backgroundColor: '#94a3b8' }}>
-                <button 
-                  onClick={() => setSistemasSitio('Seleccionar todo')}
-                  style={{ padding: '10px 8px', border: 'none', backgroundColor: sistemasSitio === 'Seleccionar todo' ? '#334155' : '#475569', color: 'white', fontWeight: 600, fontSize: '11px', cursor: 'pointer', gridColumn: 'span 2' }}
-                >
-                  Seleccionar todo
-                </button>
-                {SITIOS.map(s => (
+              {lockedSistemasPeaje ? (
+                <div style={{ padding: '12px', backgroundColor: '#334155', color: 'white', fontWeight: 700, fontSize: '13px', textAlign: 'center' }}>
+                  📍 {lockedSistemasPeaje}
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', padding: '4px', backgroundColor: '#94a3b8' }}>
                   <button 
-                    key={s} 
-                    onClick={() => setSistemasSitio(s)}
-                    style={{ padding: '10px 6px', border: 'none', backgroundColor: sistemasSitio === s ? '#334155' : '#475569', color: 'white', fontWeight: 600, fontSize: '11px', cursor: 'pointer' }}
+                    onClick={() => setSistemasSitio('Seleccionar todo')}
+                    style={{ padding: '10px 8px', border: 'none', backgroundColor: sistemasSitio === 'Seleccionar todo' ? '#334155' : '#475569', color: 'white', fontWeight: 600, fontSize: '11px', cursor: 'pointer', gridColumn: 'span 2' }}
                   >
-                    {s}
+                    Seleccionar todo
                   </button>
-                ))}
-              </div>
+                  {SITIOS.map(s => (
+                    <button 
+                      key={s} 
+                      onClick={() => setSistemasSitio(s)}
+                      style={{ padding: '10px 6px', border: 'none', backgroundColor: sistemasSitio === s ? '#334155' : '#475569', color: 'white', fontWeight: 600, fontSize: '11px', cursor: 'pointer' }}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <GaugeSis value={pctPrev} label="Cumplimiento Mantenimiento Preventivo" objetivo={75} color="#10b981" trackColor="#d1fae5" />
