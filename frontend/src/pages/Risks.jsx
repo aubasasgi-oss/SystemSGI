@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Download, CheckSquare, Printer, Trash2, Lightbulb } from 'lucide-react';
+import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Download, CheckSquare, Printer, Trash2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { listarRiesgos, guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
 import { matchesUserSector } from '../lib/sectoresAubasa';
-import OpportunitiesMatrix from '../components/OpportunitiesMatrix';
 
 const SECTORES = [
   "Todos", "Gerencia de Operaciones", "Gerencia Comercial", "Asistencia Vial",
@@ -32,7 +31,6 @@ const IMPACTO_OPCIONES = [
 ];
 
 const DECISION_RIESGO_OPCIONES = ["MITIGAR", "ACEPTAR", "EVITAR", "TRANSFERIR"];
-const DECISION_OPORTUNIDAD_OPCIONES = ["ADOPTAR", "EXPLORAR", "DESCARTAR"];
 
 // Bloque de lectura para la vista de detalle (clic en una fila): agrupa
 // campos relacionados en secciones con títulos, en vez del formulario de
@@ -119,8 +117,6 @@ export default function Risks() {
     const matchesSearch = (r.riesgo || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.proceso || '').toLowerCase().includes(searchTerm.toLowerCase());
     return matchesSearch && matchesScope(r);
   });
-
-  const filteredOpportunities = risks.filter(r => r.tipo === 'Oportunidad' && matchesScope(r));
 
   const canEdit = (sector, concesion, sitio) => {
     if (userRole === 'SGI') return true;
@@ -268,25 +264,6 @@ export default function Risks() {
         }}
       >
         Matriz Operativa
-      </button>
-      <button 
-        onClick={() => { setActiveTab('oportunidades'); setViewMode('table'); }}
-        style={{
-          padding: '12px 24px',
-          backgroundColor: activeTab === 'oportunidades' ? 'white' : 'transparent',
-          border: activeTab === 'oportunidades' ? '1px solid #e2e8f0' : 'none',
-          borderBottom: activeTab === 'oportunidades' ? '1px solid white' : 'none',
-          marginBottom: '-1px',
-          borderRadius: '8px 8px 0 0',
-          fontWeight: activeTab === 'oportunidades' ? 'bold' : 'normal',
-          color: activeTab === 'oportunidades' ? '#0f172a' : '#64748b',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px'
-        }}
-      >
-        <Lightbulb size={18} /> Matriz de Oportunidades
       </button>
       <button 
         onClick={() => { setActiveTab('validacion'); }}
@@ -592,23 +569,12 @@ export default function Risks() {
                 </div>
 
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label className="form-label">Tipo (Cláusula 6.1.2 Riesgos · ISO 9001:2026 — Las oportunidades se gestionan en la solapa "Matriz de Oportunidades")</label>
-                  <select
-                    className="form-control"
-                    value={selectedRisk?.tipo || 'Riesgo'}
-                    onChange={e => {
-                      const tipo = e.target.value;
-                      const decisionPorDefecto = tipo === 'Oportunidad' ? DECISION_OPORTUNIDAD_OPCIONES[0] : DECISION_RIESGO_OPCIONES[0];
-                      setSelectedRisk({ ...selectedRisk, tipo, decision: decisionPorDefecto });
-                    }}
-                  >
-                    <option value="Riesgo">Riesgo</option>
-                    <option value="Oportunidad">Oportunidad</option>
-                  </select>
+                  <label className="form-label">Tipo (Cláusula 6.1.2 Riesgos · ISO 9001:2026 — Las oportunidades se gestionan en el módulo "Matriz de Oportunidades")</label>
+                  <input type="text" className="form-control" value="Riesgo" disabled />
                 </div>
 
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label className="form-label">{selectedRisk?.tipo === 'Oportunidad' ? 'Oportunidad (¿Qué se podría aprovechar?)' : 'Riesgo (¿Qué puede pasar?)'}</label>
+                  <label className="form-label">Riesgo (¿Qué puede pasar?)</label>
                   <textarea className="form-control" rows="2" value={selectedRisk?.riesgo} onChange={e => setSelectedRisk({...selectedRisk, riesgo: e.target.value})} required></textarea>
                 </div>
                 <div>
@@ -672,7 +638,7 @@ export default function Risks() {
                 <div>
                   <label className="form-label">Decisión Estratégica</label>
                   <select className="form-control" value={selectedRisk?.decision} onChange={e => setSelectedRisk({...selectedRisk, decision: e.target.value})} required>
-                    {(selectedRisk?.tipo === 'Oportunidad' ? DECISION_OPORTUNIDAD_OPCIONES : DECISION_RIESGO_OPCIONES).map(o => <option key={o} value={o}>{o}</option>)}
+                    {DECISION_RIESGO_OPCIONES.map(o => <option key={o} value={o}>{o}</option>)}
                   </select>
                 </div>
                 <div>
@@ -837,25 +803,6 @@ export default function Risks() {
             </div>
           )}
         </>
-      )}
-
-      {activeTab === 'oportunidades' && (
-        <OpportunitiesMatrix
-          opportunities={filteredOpportunities}
-          allRisks={allRisksOnly}
-          loading={loadingRisks}
-          filterYear={filterYear}
-          setFilterYear={setFilterYear}
-          filterSector={filterSector}
-          setFilterSector={setFilterSector}
-          sectores={SECTORES}
-          concesiones={CONCESIONES}
-          isSGI={isSGI}
-          userSector={userSector}
-          userSectorDisplay={userSectorDisplay}
-          canEdit={canEdit}
-          onReload={cargarRiesgos}
-        />
       )}
 
       {activeTab === 'validacion' && renderValidationTab()}

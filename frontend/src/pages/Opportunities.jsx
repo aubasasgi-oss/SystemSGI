@@ -1,0 +1,71 @@
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { listarRiesgos } from '../lib/risksApi';
+import { matchesUserSector } from '../lib/sectoresAubasa';
+import OpportunitiesMatrix from '../components/OpportunitiesMatrix';
+
+const SECTORES = [
+  "Todos", "Gerencia de Operaciones", "Gerencia Comercial", "Asistencia Vial",
+  "Mantenimiento", "SGI", "Recursos Humanos", "Sistemas", "Asuntos Legales", "Gerencia de Compras",
+  "Centro de Control y Monitoreo"
+];
+
+const CONCESIONES = ["BALP", "SVIA", "BALP-SVIA"];
+
+export default function Opportunities() {
+  const { userRole, userSector, userPeaje, userSectorDisplay } = useAuth();
+  const isSGI = userRole === 'SGI';
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [filterYear, setFilterYear] = useState(2026);
+  const [filterSector, setFilterSector] = useState(isSGI ? "Todos" : userSector);
+
+  const cargarDatos = () => {
+    setLoading(true);
+    listarRiesgos()
+      .then(setRecords)
+      .catch(err => { console.error(err); setRecords([]); })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    cargarDatos();
+  }, []);
+
+  const matchesScope = (r) => {
+    const matchesYear = r.año === filterYear;
+    const matchesSector = !isSGI
+      ? matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio)
+      : (filterSector === "Todos" ? true : r.sector === filterSector);
+    return matchesYear && matchesSector;
+  };
+
+  const allRisksOnly = records.filter(r => r.tipo !== 'Oportunidad');
+  const filteredOpportunities = records.filter(r => r.tipo === 'Oportunidad' && matchesScope(r));
+
+  const canEdit = (sector, concesion, sitio) => {
+    if (userRole === 'SGI') return true;
+    return matchesUserSector(userSector, userPeaje, sector, concesion, sitio);
+  };
+
+  return (
+    <div className="module-container">
+      <OpportunitiesMatrix
+        opportunities={filteredOpportunities}
+        allRisks={allRisksOnly}
+        loading={loading}
+        filterYear={filterYear}
+        setFilterYear={setFilterYear}
+        filterSector={filterSector}
+        setFilterSector={setFilterSector}
+        sectores={SECTORES}
+        concesiones={CONCESIONES}
+        isSGI={isSGI}
+        userSector={userSector}
+        userSectorDisplay={userSectorDisplay}
+        canEdit={canEdit}
+        onReload={cargarDatos}
+      />
+    </div>
+  );
+}

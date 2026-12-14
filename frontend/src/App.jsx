@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Risks from './pages/Risks';
+import Opportunities from './pages/Opportunities';
 import SectorMetrics from './pages/SectorMetrics';
 import FlotaControl from './pages/FlotaControl';
 import ManagementReview from './pages/ManagementReview';
@@ -48,6 +49,7 @@ function App() {
             <Route path="apps" element={<OtherApps />} />
             <Route path="admin/users" element={<AdminUsers />} />
             <Route path="risks" element={<Risks />} />
+            <Route path="opportunities" element={<Opportunities />} />
             <Route path="metrics" element={<SectorMetrics />} />
             <Route path="flota" element={<FlotaControl />} />
             <Route path="management-review" element={<ManagementReview />} />

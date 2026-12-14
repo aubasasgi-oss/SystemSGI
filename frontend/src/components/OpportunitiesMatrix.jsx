@@ -140,7 +140,7 @@ const DetailCampo = ({ label, valor, ancho }) => (
 );
 
 /**
- * Solapa "Matriz de Oportunidades" adaptada al formulario PAU/04-A2 (Rev. 03 - 20.feb.2026)
+ * Módulo "Matriz de Oportunidades" adaptada al formulario PAU/04-A2 (Rev. 03 - 20.feb.2026)
  * y a la Cláusula 6.1.3 de la norma ISO 9001:2026.
  */
 export default function OpportunitiesMatrix({
