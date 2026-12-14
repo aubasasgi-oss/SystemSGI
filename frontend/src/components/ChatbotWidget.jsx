@@ -189,9 +189,12 @@ const ChatbotWidget = () => {
           ? indicadoresReales.map(r => `- Proceso: ${r.proceso}, Indicador: ${r.indicador}, Meta: ${r.meta}, Responsable: ${r.responsable}`).join('\n')
           : '(sin indicadores cargados)');
         const riesgosReales = await listarRiesgos().catch(() => []);
-        const riskContext = "RIESGOS:\n" + (riesgosReales.length
-          ? riesgosReales.map(r => `- Riesgo: ${r.riesgo}, Consecuencias: ${r.consecuencias}, Proceso: ${r.proceso}, Acción: ${r.accionDecision}`).join('\n')
-          : '(sin riesgos cargados todavía)');
+        const riskContext = "RIESGOS Y OPORTUNIDADES:\n" + (riesgosReales.length
+          ? riesgosReales.map(r => r.tipo === 'Oportunidad'
+              ? `- [Oportunidad] ${r.oportunidad || r.riesgo}, Impacto esperado: ${r.impactoEsperado || r.consecuencias}, Relación B/I: ${r.relacionBeneficioInversion || '-'}%, Decisión: ${r.decision}, Área: ${r.sector}`
+              : `- [Riesgo] ${r.riesgo}, Consecuencias: ${r.consecuencias}, Proceso: ${r.proceso}, Acción: ${r.accionDecision}`
+            ).join('\n')
+          : '(sin riesgos ni oportunidades cargados todavía)');
         const contextoReal = await listarContexto().catch(() => []);
         const ctxContext = "CONTEXTO:\n" + (contextoReal.length
           ? contextoReal.map(c => `- Factor: ${c.factorCritico}, Contexto: ${c.contexto}, Riesgo: ${c.riesgo}, Plan: ${c.planAccion}`).join('\n')

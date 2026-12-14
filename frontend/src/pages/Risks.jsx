@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Download, CheckSquare, Printer, Trash2 } from 'lucide-react';
+import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Download, CheckSquare, Printer, Trash2, Lightbulb } from 'lucide-react';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { listarRiesgos, guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
 import { matchesUserSector } from '../lib/sectoresAubasa';
+import OpportunitiesMatrix from '../components/OpportunitiesMatrix';
 
 const SECTORES = [
   "Todos", "Gerencia de Operaciones", "Gerencia Comercial", "Asistencia Vial",
@@ -95,7 +96,7 @@ export default function Risks() {
     const today = new Date();
     const isDecember = today.getMonth() === 11;
     if (isDecember && !isSGI) {
-      const pendingClosure = risks.filter(r => r.año === filterYear && matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio) && !r.eficacia);
+      const pendingClosure = risks.filter(r => r.tipo !== 'Oportunidad' && r.año === filterYear && matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio) && !r.eficacia);
       if (pendingClosure.length > 0) {
         setClosureAlert(true);
       } else {
@@ -104,14 +105,22 @@ export default function Risks() {
     }
   }, [risks, filterYear, userSector, userPeaje, isSGI]);
 
-  const filteredRisks = risks.filter(r => {
-    const matchesSearch = r.riesgo.toLowerCase().includes(searchTerm.toLowerCase()) || (r.proceso || '').toLowerCase().includes(searchTerm.toLowerCase());
+  const matchesScope = (r) => {
     const matchesYear = r.año === filterYear;
     const matchesSector = !isSGI
       ? matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio)
       : (filterSector === "Todos" ? true : r.sector === filterSector);
-    return matchesSearch && matchesYear && matchesSector;
+    return matchesYear && matchesSector;
+  };
+
+  const allRisksOnly = risks.filter(r => r.tipo !== 'Oportunidad');
+
+  const filteredRisks = allRisksOnly.filter(r => {
+    const matchesSearch = (r.riesgo || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.proceso || '').toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesSearch && matchesScope(r);
   });
+
+  const filteredOpportunities = risks.filter(r => r.tipo === 'Oportunidad' && matchesScope(r));
 
   const canEdit = (sector, concesion, sitio) => {
     if (userRole === 'SGI') return true;
@@ -243,7 +252,7 @@ export default function Risks() {
   };
 
   const renderTabs = () => (
-    <div className="no-print" style={{ display: 'flex', gap: '8px', marginBottom: '24px', borderBottom: '1px solid #e2e8f0' }}>
+    <div className="no-print" style={{ display: 'flex', gap: '8px', marginBottom: '24px', borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap' }}>
       <button 
         onClick={() => { setActiveTab('matriz'); setViewMode('table'); }}
         style={{
@@ -259,6 +268,25 @@ export default function Risks() {
         }}
       >
         Matriz Operativa
+      </button>
+      <button 
+        onClick={() => { setActiveTab('oportunidades'); setViewMode('table'); }}
+        style={{
+          padding: '12px 24px',
+          backgroundColor: activeTab === 'oportunidades' ? 'white' : 'transparent',
+          border: activeTab === 'oportunidades' ? '1px solid #e2e8f0' : 'none',
+          borderBottom: activeTab === 'oportunidades' ? '1px solid white' : 'none',
+          marginBottom: '-1px',
+          borderRadius: '8px 8px 0 0',
+          fontWeight: activeTab === 'oportunidades' ? 'bold' : 'normal',
+          color: activeTab === 'oportunidades' ? '#0f172a' : '#64748b',
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px'
+        }}
+      >
+        <Lightbulb size={18} /> Matriz de Oportunidades
       </button>
       <button 
         onClick={() => { setActiveTab('validacion'); }}
@@ -564,7 +592,7 @@ export default function Risks() {
                 </div>
 
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label className="form-label">Tipo (Cláusula 6.1.2 Riesgos / 6.1.3 Oportunidades - Borrador ISO 9001:2025)</label>
+                  <label className="form-label">Tipo (Cláusula 6.1.2 Riesgos · ISO 9001:2026 — Las oportunidades se gestionan en la solapa "Matriz de Oportunidades")</label>
                   <select
                     className="form-control"
                     value={selectedRisk?.tipo || 'Riesgo'}
@@ -761,7 +789,7 @@ export default function Risks() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  {canEdit(selectedRisk.sector) && (
+                  {canEdit(selectedRisk.sector, selectedRisk.concesion, selectedRisk.peaje || selectedRisk.sitio) && (
                     <button className="btn btn-secondary" onClick={() => setViewMode('form')} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Edit2 size={16} /> Editar
                     </button>
@@ -809,6 +837,25 @@ export default function Risks() {
             </div>
           )}
         </>
+      )}
+
+      {activeTab === 'oportunidades' && (
+        <OpportunitiesMatrix
+          opportunities={filteredOpportunities}
+          allRisks={allRisksOnly}
+          loading={loadingRisks}
+          filterYear={filterYear}
+          setFilterYear={setFilterYear}
+          filterSector={filterSector}
+          setFilterSector={setFilterSector}
+          sectores={SECTORES}
+          concesiones={CONCESIONES}
+          isSGI={isSGI}
+          userSector={userSector}
+          userSectorDisplay={userSectorDisplay}
+          canEdit={canEdit}
+          onReload={cargarRiesgos}
+        />
       )}
 
       {activeTab === 'validacion' && renderValidationTab()}

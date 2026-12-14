@@ -23,7 +23,8 @@ export async function listarRiesgos() {
 
 export async function guardarRiesgo(risk) {
   const { id, sector, año, ...resto } = risk;
-  const rowId = id || `R-${Date.now()}`;
+  const prefix = resto.tipo === 'Oportunidad' ? 'O' : 'R';
+  const rowId = id || `${prefix}-${Date.now()}`;
   const { error } = await supabase
     .from('sgi_risks')
     .upsert({ id: rowId, sector, anio: año, data: resto, updated_at: new Date().toISOString() });
