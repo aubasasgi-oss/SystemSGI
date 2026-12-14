@@ -6,6 +6,7 @@ import {
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
+import { getConcesionForPeaje } from '../lib/sectoresAubasa';
 
 const NIVEL_INVERSION_OPCIONES = [
   { value: 1, label: '1 - Muy Bajo (Sin costo / recursos mínimos)' },
@@ -155,6 +156,7 @@ export default function OpportunitiesMatrix({
   concesiones,
   isSGI,
   userSector,
+  userPeaje,
   userSectorDisplay,
   canEdit,
   onReload,
@@ -165,6 +167,20 @@ export default function OpportunitiesMatrix({
   const [saving, setSaving] = useState(false);
   const [showCriteria, setShowCriteria] = useState(false);
   const [manualRiskMode, setManualRiskMode] = useState(false);
+
+  const lockedConcesion = (() => {
+    if (isSGI) return '';
+    if (userPeaje) {
+      const fromPeaje = getConcesionForPeaje(userPeaje);
+      if (fromPeaje) return fromPeaje;
+    }
+    const u = (userSector || '').toLowerCase();
+    if (u.includes('svia')) return 'SVIA';
+    if (u.includes('balp') || u.includes('alp')) return 'BALP';
+    return '';
+  })();
+
+  const hasValidSector = isSGI || (Boolean(userSector) && userSector !== 'Pendiente de Asignación');
 
   const filteredOpps = opportunities.filter((o) => {
     const text = `${o.oportunidad || o.riesgo || ''} ${o.impactoEsperado || o.consecuencias || ''} ${o.proceso || ''} ${o.sector || ''}`.toLowerCase();
@@ -179,12 +195,15 @@ export default function OpportunitiesMatrix({
   };
 
   const abrirFormularioNuevo = () => {
+    if (!hasValidSector) return;
     setManualRiskMode(false);
     setSelectedOpp({
       tipo: 'Oportunidad',
       año: filterYear,
       sector: !isSGI ? userSector : '',
-      concesion: '',
+      concesion: !isSGI ? lockedConcesion : '',
+      peaje: !isSGI && userPeaje ? userPeaje : '',
+      sitio: !isSGI && userPeaje ? userPeaje : '',
       proceso: '',
       origen: 'Desempeño de Procesos / Indicadores',
       oportunidad: '',
@@ -225,11 +244,25 @@ export default function OpportunitiesMatrix({
 
   const handleSave = (e) => {
     e.preventDefault();
+    const targetSector = !isSGI ? (selectedOpp.sector || userSector) : selectedOpp.sector;
+    const targetConcesion = !isSGI && lockedConcesion ? lockedConcesion : selectedOpp.concesion;
+    const targetPeaje = !isSGI && userPeaje ? (selectedOpp.peaje || userPeaje) : (selectedOpp.peaje || '');
+    const targetSitio = !isSGI && userPeaje ? (selectedOpp.sitio || userPeaje) : (selectedOpp.sitio || '');
+
+    if (!canEdit(targetSector, targetConcesion, targetPeaje || targetSitio)) {
+      alert('No tienes permisos para guardar oportunidades fuera de tu sector asignado.');
+      return;
+    }
+
     setSaving(true);
     const ratio = calcularRelacionBeneficioInversion(selectedOpp.impactoBeneficio, selectedOpp.nivelInversion);
     const analisis = getAnalisisRelacion(ratio);
     const payload = {
       ...selectedOpp,
+      sector: targetSector,
+      concesion: targetConcesion,
+      ...(targetPeaje ? { peaje: targetPeaje } : {}),
+      ...(targetSitio ? { sitio: targetSitio } : {}),
       tipo: 'Oportunidad',
       // Mantiene compatibilidad de lectura con ChatbotWidget u otros consumidores de sgi_risks
       riesgo: selectedOpp.oportunidad,
@@ -267,7 +300,7 @@ export default function OpportunitiesMatrix({
 
     doc.setFontSize(9);
     doc.setTextColor(100);
-    doc.text(`Código: PAU/04-A2 | Revisión: 03 | Fecha Doc.: 20.feb.2026 | Año Matriz: ${filterYear} | Sector: ${filterSector} | Exportado: ${new Date().toLocaleDateString()}`, 14, 31);
+    doc.text(`Código: PAU/04-A2 | Revisión: 03 | Fecha Doc.: 20.feb.2026 | Año Matriz: ${filterYear} | Sector: ${isSGI ? filterSector : (userSectorDisplay || userSector)} | Exportado: ${new Date().toLocaleDateString()}`, 14, 31);
 
     const tableColumn = [
       '#',
@@ -386,18 +419,27 @@ export default function OpportunitiesMatrix({
           </div>
 
           <div>
-            <label className="form-label">Área / Sector (controla permisos de edición)</label>
+            <label className="form-label">Área / Sector (controla permisos de visualización y edición)</label>
             <select
               className="form-control"
-              value={selectedOpp.sector || ''}
+              value={!isSGI ? (selectedOpp.sector || userSector || '') : (selectedOpp.sector || '')}
               onChange={(e) => setSelectedOpp({ ...selectedOpp, sector: e.target.value })}
-              disabled={!isSGI && Boolean(userSector)}
+              disabled={!isSGI}
               required
             >
-              <option value="">Seleccionar...</option>
-              {sectores.filter((s) => s !== 'Todos').map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              {!isSGI ? (
+                <option value={selectedOpp.sector || userSector || ''}>{userSectorDisplay || selectedOpp.sector || userSector || 'Sin sector asignado'}</option>
+              ) : (
+                <>
+                  <option value="">Seleccionar...</option>
+                  {Array.from(new Set([
+                    ...sectores.filter((s) => s !== 'Todos'),
+                    ...(selectedOpp.sector ? [selectedOpp.sector] : []),
+                  ])).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
 
@@ -405,13 +447,20 @@ export default function OpportunitiesMatrix({
             <label className="form-label">Concesión</label>
             <select
               className="form-control"
-              value={selectedOpp.concesion || ''}
+              value={!isSGI && lockedConcesion ? lockedConcesion : (selectedOpp.concesion || '')}
               onChange={(e) => setSelectedOpp({ ...selectedOpp, concesion: e.target.value })}
+              disabled={!isSGI && Boolean(lockedConcesion)}
             >
-              <option value="">Todas / No aplica</option>
-              {concesiones.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              {(!isSGI && lockedConcesion) ? (
+                <option value={lockedConcesion}>{lockedConcesion}</option>
+              ) : (
+                <>
+                  <option value="">Todas / No aplica</option>
+                  {concesiones.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
 
@@ -808,7 +857,12 @@ export default function OpportunitiesMatrix({
             <option value={2026}>2026</option>
             <option value={2027}>2027</option>
           </select>
-          <button className="btn btn-primary" onClick={abrirFormularioNuevo}>
+          <button
+            className="btn btn-primary"
+            onClick={abrirFormularioNuevo}
+            disabled={!hasValidSector}
+            title={!hasValidSector ? 'Tu usuario todavía no tiene un sector asignado' : undefined}
+          >
             <Plus size={18} /> Nueva Oportunidad
           </button>
         </div>
@@ -908,7 +962,7 @@ export default function OpportunitiesMatrix({
             </select>
             <select
               className="form-control"
-              value={filterSector}
+              value={isSGI ? filterSector : (userSector || '')}
               onChange={(e) => setFilterSector(e.target.value)}
               disabled={!isSGI}
             >

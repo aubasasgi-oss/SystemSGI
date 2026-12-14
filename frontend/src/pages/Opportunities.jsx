@@ -18,7 +18,12 @@ export default function Opportunities() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterYear, setFilterYear] = useState(2026);
+  // Si no es administrador (SGI), forzar el filtro a su propio sector
   const [filterSector, setFilterSector] = useState(isSGI ? "Todos" : userSector);
+
+  useEffect(() => {
+    setFilterSector(isSGI ? "Todos" : userSector);
+  }, [isSGI, userSector]);
 
   const cargarDatos = () => {
     setLoading(true);
@@ -36,11 +41,19 @@ export default function Opportunities() {
     const matchesYear = r.año === filterYear;
     const matchesSector = !isSGI
       ? matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio)
-      : (filterSector === "Todos" ? true : r.sector === filterSector);
+      : (filterSector === "Todos"
+          ? true
+          : filterSector === "SGI"
+            ? r.sector === "SGI"
+            : (r.sector === filterSector || matchesUserSector(filterSector, '', r.sector, r.concesion, r.peaje || r.sitio)));
     return matchesYear && matchesSector;
   };
 
-  const allRisksOnly = records.filter(r => r.tipo !== 'Oportunidad');
+  // Solo los administradores (SGI) ven riesgos de todos los sectores; el resto solo los de su sector
+  const visibleRisks = records.filter(r =>
+    r.tipo !== 'Oportunidad' &&
+    (isSGI ? true : matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio))
+  );
   const filteredOpportunities = records.filter(r => r.tipo === 'Oportunidad' && matchesScope(r));
 
   const canEdit = (sector, concesion, sitio) => {
@@ -52,7 +65,7 @@ export default function Opportunities() {
     <div className="module-container">
       <OpportunitiesMatrix
         opportunities={filteredOpportunities}
-        allRisks={allRisksOnly}
+        allRisks={visibleRisks}
         loading={loading}
         filterYear={filterYear}
         setFilterYear={setFilterYear}
@@ -62,6 +75,7 @@ export default function Opportunities() {
         concesiones={CONCESIONES}
         isSGI={isSGI}
         userSector={userSector}
+        userPeaje={userPeaje}
         userSectorDisplay={userSectorDisplay}
         canEdit={canEdit}
         onReload={cargarDatos}
