@@ -4,7 +4,15 @@ import {
   CheckCircle2, AlertCircle, ArrowUpRight, Plus, RefreshCw, Printer, 
   ChevronRight, Download, BookOpen, Layers, ShieldCheck, Tag
 } from 'lucide-react';
-import { obtenerMatrizLegal, guardarMatrizLegal, procesarExcelMatriz } from '../lib/matrizLegalApi';
+import {
+  obtenerMatrizLegal,
+  guardarMatrizLegal,
+  procesarExcelMatriz,
+  sortRevisionKeysDesc,
+  getLatestRevisionInfo,
+  parseRevisionSheetMeta,
+  formatExcelDate
+} from '../lib/matrizLegalApi';
 
 export default function MatrizLegal() {
   const [data, setData] = useState(null);
@@ -16,6 +24,7 @@ export default function MatrizLegal() {
   const [filtroMateria, setFiltroMateria] = useState('todas');
   const [filtroTipo, setFiltroTipo] = useState('todos');
   const [filtroAlcance, setFiltroAlcance] = useState('todos');
+  const [filtroEstado, setFiltroEstado] = useState('vigentes'); // 'vigentes' | 'todas' | 'incorporadas' | 'eliminadas'
 
   // Selector de período de cambios
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState('');
@@ -36,11 +45,11 @@ export default function MatrizLegal() {
     try {
       const res = await obtenerMatrizLegal();
       setData(res);
-      // Seleccionar por defecto la revisión más reciente
+      // Seleccionar por defecto la revisión cronológicamente más reciente
       if (res && res.revisiones) {
-        const revKeys = Object.keys(res.revisiones);
+        const revKeys = sortRevisionKeysDesc(res.revisiones);
         if (revKeys.length > 0) {
-          setPeriodoSeleccionado(revKeys[revKeys.length - 1]);
+          setPeriodoSeleccionado(revKeys[0]);
         }
       }
     } catch (err) {
@@ -69,10 +78,20 @@ export default function MatrizLegal() {
     return Array.from(set).sort();
   }, [data]);
 
+  const normasVigentesCount = useMemo(() => {
+    if (!data || !data.normas) return 0;
+    return data.normas.filter(n => (n.estadoActual || 'Vigente') !== 'Eliminada').length;
+  }, [data]);
+
   // Normas filtradas
   const normasFiltradas = useMemo(() => {
     if (!data || !data.normas) return [];
     return data.normas.filter(n => {
+      const estado = n.estadoActual || 'Vigente';
+      if (filtroEstado === 'vigentes' && estado === 'Eliminada') return false;
+      if (filtroEstado === 'incorporadas' && estado !== 'Incorporada') return false;
+      if (filtroEstado === 'eliminadas' && estado !== 'Eliminada') return false;
+
       const matchBusqueda = !busqueda || 
         (n.materia && n.materia.toLowerCase().includes(busqueda.toLowerCase())) ||
         (n.nro && n.nro.toLowerCase().includes(busqueda.toLowerCase())) ||
@@ -86,7 +105,7 @@ export default function MatrizLegal() {
 
       return matchBusqueda && matchMateria && matchTipo && matchAlcance;
     });
-  }, [data, busqueda, filtroMateria, filtroTipo, filtroAlcance]);
+  }, [data, busqueda, filtroMateria, filtroTipo, filtroAlcance, filtroEstado]);
 
   // Manejo de carga de archivo Excel
   const handleFileUpload = async (e) => {
@@ -99,11 +118,19 @@ export default function MatrizLegal() {
 
     try {
       const parsed = await procesarExcelMatriz(file);
+      const revOrdenadas = parsed.revisionesOrdenadas || sortRevisionKeysDesc(parsed.revisiones);
+      const ultimaKey = parsed.ultimaRevisionKey || revOrdenadas[0] || '';
+      const ultimaLabel = parsed.ultimaRevisionLabel || (ultimaKey ? parseRevisionSheetMeta(ultimaKey).label : '');
+
       setResultadoSubida({
         nombreArchivo: file.name,
         totalNormas: parsed.normas.length,
+        totalVigentes: parsed.normas.filter(n => (n.estadoActual || 'Vigente') !== 'Eliminada').length,
         totalPI: parsed.partesInteresadas.length,
-        revisionesEncontradas: Object.keys(parsed.revisiones),
+        revisionesEncontradas: revOrdenadas,
+        ultimaRevisionKey: ultimaKey,
+        ultimaRevisionLabel: ultimaLabel,
+        ultimosMovimientos: ultimaKey ? (parsed.revisiones[ultimaKey] || []) : [],
         datos: parsed
       });
     } catch (err) {
@@ -111,6 +138,7 @@ export default function MatrizLegal() {
       setErrorSubida('Error al leer el archivo Excel. Asegúrate de que tenga el formato de Matriz Legal de AUBASA.');
     } finally {
       setSubiendoArchivo(false);
+      e.target.value = '';
     }
   };
 
@@ -118,27 +146,39 @@ export default function MatrizLegal() {
   const handleAplicarExcel = async () => {
     if (!resultadoSubida || !resultadoSubida.datos) return;
     setGuardando(true);
+    setErrorSubida(null);
     try {
+      const revisionesCombinadas = {
+        ...(data?.revisiones || {}),
+        ...resultadoSubida.datos.revisiones
+      };
+      const revisionesOrdenadas = sortRevisionKeysDesc(revisionesCombinadas);
+      const newestKey = revisionesOrdenadas[0] || '';
+      const newestLabel = newestKey ? parseRevisionSheetMeta(newestKey).label : '';
+
       const nuevoData = {
         codigo: 'PAU-02 Anexo 3.1 & 3.2',
         titulo: 'Matriz Legal y Control de Documentación Externa',
-        normas: resultadoSubida.datos.normas.length > 0 ? resultadoSubida.datos.normas : data.normas,
-        partesInteresadas: resultadoSubida.datos.partesInteresadas.length > 0 ? resultadoSubida.datos.partesInteresadas : data.partesInteresadas,
-        revisiones: {
-          ...data.revisiones,
-          ...resultadoSubida.datos.revisiones
-        },
+        normas: resultadoSubida.datos.normas.length > 0 ? resultadoSubida.datos.normas : (data?.normas || []),
+        partesInteresadas: resultadoSubida.datos.partesInteresadas.length > 0 ? resultadoSubida.datos.partesInteresadas : (data?.partesInteresadas || []),
+        revisiones: revisionesCombinadas,
+        ultimaRevisionKey: newestKey,
+        ultimaRevisionLabel: newestLabel,
+        nombreArchivo: resultadoSubida.nombreArchivo,
         ultimaActualizacion: new Date().toISOString().split('T')[0]
       };
 
       await guardarMatrizLegal(nuevoData);
       setData(nuevoData);
+      if (newestKey) {
+        setPeriodoSeleccionado(newestKey);
+      }
       setGuardadoExito(true);
       setTimeout(() => {
         setGuardadoExito(false);
         setResultadoSubida(null);
-        setActiveTab('matriz');
-      }, 2000);
+        setActiveTab('cambios');
+      }, 1800);
     } catch (err) {
       console.error(err);
       setErrorSubida('Error al persistir los cambios en la base de datos.');
@@ -157,8 +197,12 @@ export default function MatrizLegal() {
     );
   }
 
-  const revisionesKeys = data?.revisiones ? Object.keys(data.revisiones) : [];
-  const cambiosActuales = data?.revisiones && periodoSeleccionado ? (data.revisiones[periodoSeleccionado] || []) : [];
+  const revisionesKeys = sortRevisionKeysDesc(data?.revisiones);
+  const latestRev = getLatestRevisionInfo(data);
+  const activePeriodo = periodoSeleccionado && data?.revisiones?.[periodoSeleccionado]
+    ? periodoSeleccionado
+    : (revisionesKeys[0] || '');
+  const cambiosActuales = activePeriodo ? (data?.revisiones?.[activePeriodo] || []) : [];
 
   return (
     <div className="matriz-legal-container" style={{ padding: '24px 32px', maxWidth: '1440px', margin: '0 auto', color: '#0f172a' }}>
@@ -171,11 +215,18 @@ export default function MatrizLegal() {
               <Scale size={28} />
             </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 700, backgroundColor: '#0284c7', color: '#fff', padding: '2px 8px', borderRadius: 4, textTransform: 'uppercase' }}>
                   PAU-02 / Anexo 3.1 & 3.2
                 </span>
-                <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Rev. Vigente: Octubre 2026</span>
+                <span style={{ fontSize: '0.85rem', color: '#0369a1', fontWeight: 700 }}>
+                  Rev. Vigente: {latestRev.label}
+                </span>
+                {data?.ultimaActualizacion && (
+                  <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                    (Actualizado: {formatExcelDate(data.ultimaActualizacion)})
+                  </span>
+                )}
               </div>
               <h1 style={{ fontSize: '1.75rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
                 Matriz Legal y Control Documental Externo
@@ -239,9 +290,9 @@ export default function MatrizLegal() {
             <span>TOTAL NORMAS VIGENTES</span>
             <Scale size={18} color="#0284c7" />
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{data?.normas?.length || 0}</div>
+          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{normasVigentesCount}</div>
           <div style={{ fontSize: '0.8rem', color: '#16a34a', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-            <CheckCircle2 size={14} /> 100% evaluadas y catalogadas
+            <CheckCircle2 size={14} /> {data?.normas?.length || 0} registradas en total
           </div>
         </div>
 
@@ -273,8 +324,8 @@ export default function MatrizLegal() {
             <Calendar size={18} color="#f59e0b" />
           </div>
           <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{revisionesKeys.length} meses</div>
-          <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 4 }}>
-            Último control: Octubre 2026
+          <div style={{ fontSize: '0.8rem', color: '#0369a1', fontWeight: 600, marginTop: 4 }}>
+            Último control: {latestRev.label}
           </div>
         </div>
       </div>
@@ -298,7 +349,7 @@ export default function MatrizLegal() {
           }}
         >
           <Scale size={18} />
-          Matriz Legal Vigente ({data?.normas?.length || 0})
+          Matriz Legal Vigente ({normasVigentesCount})
         </button>
 
         <button
@@ -420,13 +471,25 @@ export default function MatrizLegal() {
                 ))}
               </select>
 
-              {(busqueda || filtroMateria !== 'todas' || filtroTipo !== 'todos' || filtroAlcance !== 'todos') && (
+              <select
+                value={filtroEstado}
+                onChange={e => setFiltroEstado(e.target.value)}
+                style={{ padding: '9px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.85rem', backgroundColor: '#fff', outline: 'none' }}
+              >
+                <option value="vigentes">Solo Vigentes ({normasVigentesCount})</option>
+                <option value="todas">Todas ({data?.normas?.length || 0})</option>
+                <option value="incorporadas">Recién Incorporadas</option>
+                <option value="eliminadas">Eliminadas / Bajas</option>
+              </select>
+
+              {(busqueda || filtroMateria !== 'todas' || filtroTipo !== 'todos' || filtroAlcance !== 'todos' || filtroEstado !== 'vigentes') && (
                 <button
                   onClick={() => {
                     setBusqueda('');
                     setFiltroMateria('todas');
                     setFiltroTipo('todos');
                     setFiltroAlcance('todos');
+                    setFiltroEstado('vigentes');
                   }}
                   style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #e2e8f0', backgroundColor: '#f1f5f9', color: '#475569', fontSize: '0.85rem', cursor: 'pointer' }}
                 >
@@ -511,20 +574,34 @@ export default function MatrizLegal() {
                           ) : '—'}
                         </td>
                         <td style={{ padding: '12px 12px', textAlign: 'center', verticalAlign: 'top' }}>
-                          <span style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            padding: '3px 8px',
-                            borderRadius: 12,
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
-                            backgroundColor: '#dcfce7',
-                            color: '#15803d'
-                          }}>
-                            <CheckCircle2 size={12} />
-                            Vigente
-                          </span>
+                          {(() => {
+                            const est = norma.estadoActual || 'Vigente';
+                            const isElim = est === 'Eliminada';
+                            const isInc = est === 'Incorporada';
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                                <span style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  padding: '3px 8px',
+                                  borderRadius: 12,
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  backgroundColor: isElim ? '#fee2e2' : isInc ? '#dbeafe' : '#dcfce7',
+                                  color: isElim ? '#991b1b' : isInc ? '#1e40af' : '#15803d'
+                                }}>
+                                  {isElim ? <AlertCircle size={12} /> : <CheckCircle2 size={12} />}
+                                  {est}
+                                </span>
+                                {norma.ultimaRevision && (
+                                  <span style={{ fontSize: '0.68rem', color: '#64748b' }}>
+                                    {norma.ultimaRevision}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td style={{ padding: '12px 14px', textAlign: 'center', verticalAlign: 'top' }}>
                           {(norma.sitioWeb || norma.boletin) ? (
@@ -580,7 +657,7 @@ export default function MatrizLegal() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>Período evaluado:</span>
                 <select
-                  value={periodoSeleccionado}
+                  value={activePeriodo}
                   onChange={e => setPeriodoSeleccionado(e.target.value)}
                   style={{
                     padding: '8px 14px',
@@ -594,9 +671,14 @@ export default function MatrizLegal() {
                     cursor: 'pointer'
                   }}
                 >
-                  {revisionesKeys.map(k => (
-                    <option key={k} value={k}>{k}</option>
-                  ))}
+                  {revisionesKeys.map(k => {
+                    const meta = parseRevisionSheetMeta(k);
+                    return (
+                      <option key={k} value={k}>
+                        {meta.label !== k ? `${meta.label} (${k})` : k}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
@@ -606,7 +688,9 @@ export default function MatrizLegal() {
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Calendar size={18} color="#0284c7" />
-                <span style={{ fontWeight: 700, color: '#0f172a' }}>Registro correspondiente a: {periodoSeleccionado}</span>
+                <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                  Registro correspondiente a: {parseRevisionSheetMeta(activePeriodo).label} ({activePeriodo})
+                </span>
               </div>
               <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
                 {cambiosActuales.length} movimiento(s) registrado(s)
@@ -652,8 +736,8 @@ export default function MatrizLegal() {
                             </span>
                           )}
                         </td>
-                        <td style={{ padding: '12px 10px', color: '#64748b', verticalAlign: 'top' }}>
-                          {item.fecha || '—'}
+                        <td style={{ padding: '12px 10px', color: '#475569', fontWeight: 600, verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                          {formatExcelDate(item.fecha) || '—'}
                         </td>
                         <td style={{ padding: '12px 12px', verticalAlign: 'top' }}>
                           <span style={{
@@ -662,8 +746,8 @@ export default function MatrizLegal() {
                             borderRadius: 12,
                             fontSize: '0.75rem',
                             fontWeight: 700,
-                            backgroundColor: item.accion === 'Incorporada' ? '#bbf7d0' : item.accion === 'Eliminada / Baja' ? '#fecaca' : '#fed7aa',
-                            color: item.accion === 'Incorporada' ? '#14532d' : item.accion === 'Eliminada / Baja' ? '#991b1b' : '#9a3412'
+                            backgroundColor: item.accion === 'Incorporada' ? '#bbf7d0' : item.accion === 'Eliminada / Baja' ? '#fecaca' : item.accion === 'Sin modificaciones' ? '#e2e8f0' : '#fed7aa',
+                            color: item.accion === 'Incorporada' ? '#14532d' : item.accion === 'Eliminada / Baja' ? '#991b1b' : item.accion === 'Sin modificaciones' ? '#334155' : '#9a3412'
                           }}>
                             {item.accion || 'Modificación'}
                           </span>
@@ -827,12 +911,16 @@ export default function MatrizLegal() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 16 }}>
                   <div style={{ backgroundColor: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dcfce7' }}>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Normas en Matriz</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#15803d' }}>{resultadoSubida.totalNormas}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Normas Vigentes / Total</div>
+                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#15803d' }}>
+                      {resultadoSubida.totalVigentes ?? resultadoSubida.totalNormas} / {resultadoSubida.totalNormas}
+                    </div>
                   </div>
                   <div style={{ backgroundColor: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dcfce7' }}>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Partes Interesadas</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#15803d' }}>{resultadoSubida.totalPI}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Última Revisión Detectada</div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0369a1' }}>
+                      {resultadoSubida.ultimaRevisionLabel || 'Sin detectar'}
+                    </div>
                   </div>
                   <div style={{ backgroundColor: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dcfce7' }}>
                     <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Meses de Historial</div>
@@ -840,9 +928,23 @@ export default function MatrizLegal() {
                   </div>
                 </div>
 
+                {resultadoSubida.ultimosMovimientos && resultadoSubida.ultimosMovimientos.length > 0 && (
+                  <div style={{ backgroundColor: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dcfce7', marginBottom: 14, fontSize: '0.8rem' }}>
+                    <div style={{ fontWeight: 700, color: '#166534', marginBottom: 6 }}>
+                      Vista previa de {resultadoSubida.ultimaRevisionLabel} ({resultadoSubida.ultimaRevisionKey}):
+                    </div>
+                    {resultadoSubida.ultimosMovimientos.map((mv, idx) => (
+                      <div key={idx} style={{ padding: '4px 0', borderTop: idx > 0 ? '1px solid #f1f5f9' : 'none', color: '#334155' }}>
+                        <strong>{mv.accion}</strong> · {mv.tipo} {mv.nro ? `N° ${mv.nro}` : ''} {mv.fecha ? `(${mv.fecha})` : ''} — {mv.observacion || mv.materia?.slice(0, 70)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div style={{ fontSize: '0.8rem', color: '#14532d', marginBottom: 16 }}>
-                  <strong>Hojas de revisión detectadas: </strong> 
-                  {resultadoSubida.revisionesEncontradas.slice(0, 6).join(', ')}... y {resultadoSubida.revisionesEncontradas.length - 6} más.
+                  <strong>Hojas más recientes detectadas: </strong> 
+                  {resultadoSubida.revisionesEncontradas.slice(0, 6).join(', ')}
+                  {resultadoSubida.revisionesEncontradas.length > 6 ? ` ... y ${resultadoSubida.revisionesEncontradas.length - 6} más.` : '.'}
                 </div>
 
                 <button
