@@ -2484,7 +2484,7 @@ const Dashboard = () => {
              </ResponsiveContainer>
            </div>
            <div style={{ textAlign: 'center', width: '100%', paddingTop: '5px' }}>
-              <span style={{ fontSize: '28px', fontWeight: 'bold', color }}>{Number(value || 0).toFixed(1)} %</span>
+              <span style={{ fontSize: '28px', fontWeight: 'bold', color }}>{safe.toFixed(1)} %</span>
            </div>
            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0 20px 10px', fontSize: '12px', fontWeight: 'bold', color: '#64748b', width: '100%' }}>
               <span>0,0 %</span>
@@ -2497,7 +2497,7 @@ const Dashboard = () => {
     const mesDeFecha = (fecha) => { const d = new Date(fecha + 'T00:00:00'); return d.getMonth(); };
     const anioDeFecha = (fecha) => new Date(fecha + 'T00:00:00').getFullYear();
     const sumField = (rows, field) => rows.reduce((a, r) => a + (Number(r.data?.[field]) || 0), 0);
-    const pctOf = (num, den) => (den ? (num / den) * 100 : null);
+    const pctOf = (num, den) => (den ? Math.max(0, Math.min(100, (num / den) * 100)) : null);
 
     const enAnio = (rows) => (rows || []).filter(r => r.fecha && anioDeFecha(r.fecha) === asistenciaAnio);
 
@@ -2593,7 +2593,7 @@ const Dashboard = () => {
                     <ComposedChart data={g1Monthly} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                      <YAxis domain={[0, 100]} tickFormatter={v => v + '%'} axisLine={false} tickLine={false} />
+                      <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} allowDataOverflow tickFormatter={v => v + '%'} axisLine={false} tickLine={false} />
                       <Tooltip formatter={v => v == null ? 'Sin datos' : v.toFixed(1) + '%'} />
                       <Legend verticalAlign="top" />
                       <ReferenceLine y={85} stroke="#0f2d6e" strokeDasharray="3 3" label={{ position: 'insideTopRight', value: 'Meta 85%', fill: '#0f2d6e', fontWeight: 'bold' }} />
@@ -2611,7 +2611,7 @@ const Dashboard = () => {
                     <ComposedChart data={g1Monthly} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                      <YAxis domain={[0, 110]} tickFormatter={v => v + '%'} axisLine={false} tickLine={false} />
+                      <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} allowDataOverflow tickFormatter={v => v + '%'} axisLine={false} tickLine={false} />
                       <Tooltip formatter={v => v == null ? 'Sin datos' : v.toFixed(1) + '%'} />
                       <Legend verticalAlign="top" />
                       <ReferenceLine y={85} stroke="#0f2d6e" strokeDasharray="3 3" label={{ position: 'insideTopRight', value: 'Meta 85%', fill: '#0f2d6e', fontWeight: 'bold' }} />
