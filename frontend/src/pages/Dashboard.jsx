@@ -2582,7 +2582,7 @@ const Dashboard = () => {
               <GaugeChart value={ind15Gral || 0} label="Veloc. respuesta Móviles AV (eventos ≤ 15 min)" color="#b91c1c" target="85" />
               <GaugeChart value={ind23Gral || 0} label="Veloc. respuesta Móviles AV (eventos ≤ 23 min) troncal" color="#eab308" target="85" />
               <GaugeChart value={indAuxGral || 0} label="Veloc. respuesta Auxilio Mecánico (≤ 55 min)" color="#7f1d1d" target="85" />
-              <GaugeChart value={indSanGral || 0} label="Veloc. respuesta Sanitaria (≤ 15 min + tolerancia)" color="#1e3a8a" target="100" />
+              <GaugeChart value={indSanGral || 0} label="Veloc. respuesta Sanitaria (≤ 15 min + tolerancia 25 min)" color="#1e3a8a" target="100" />
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
@@ -2617,7 +2617,7 @@ const Dashboard = () => {
                       <ReferenceLine y={85} stroke="#0f2d6e" strokeDasharray="3 3" label={{ position: 'insideTopRight', value: 'Meta 85%', fill: '#0f2d6e', fontWeight: 'bold' }} />
                       <ReferenceLine y={100} stroke="#dc2626" strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'Meta 100%', fill: '#dc2626', fontWeight: 'bold' }} />
                       <Bar dataKey="indAux" name="Aux. Mecánico ≤ 55 min" fill="#f59e0b" barSize={20} />
-                      <Bar dataKey="indSan" name="Sanitaria ≤ 15 min" fill="#38bdf8" barSize={20} />
+                      <Bar dataKey="indSan" name="Sanitaria ≤ 15 min + tolerancia 25 min" fill="#38bdf8" barSize={20} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>
