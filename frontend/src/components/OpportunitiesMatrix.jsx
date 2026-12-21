@@ -171,6 +171,7 @@ export default function OpportunitiesMatrix({
   userSector,
   userPeaje,
   userSectorDisplay,
+  userEmail,
   canEdit,
   onReload,
 }) {
@@ -208,13 +209,19 @@ export default function OpportunitiesMatrix({
     return PEAJES_AUBASA;
   })();
 
+  const countWithoutPeaje = opportunities.filter((o) => !(o.peaje || o.sitio)).length;
+  const countForPeaje = (peajeVal) =>
+    opportunities.filter((o) => Boolean(o.peaje || o.sitio) && matchesPeajeName(peajeVal, o.peaje || o.sitio)).length;
+
   const filteredOpps = opportunities.filter((o) => {
-    const text = `${o.oportunidad || o.riesgo || ''} ${o.impactoEsperado || o.consecuencias || ''} ${o.proceso || ''} ${o.sector || ''} ${o.peaje || o.sitio || ''} ${o.concesion || ''}`.toLowerCase();
+    const text = `${o.oportunidad || o.riesgo || ''} ${o.impactoEsperado || o.consecuencias || ''} ${o.proceso || ''} ${o.sector || ''} ${o.peaje || o.sitio || ''} ${o.concesion || ''} ${o.creadoPor || ''}`.toLowerCase();
     const matchesSearch = text.includes(searchTerm.toLowerCase());
     const itemPeaje = o.peaje || o.sitio || '';
     const matchesPeajeFilter = filterPeaje === 'Todos'
       ? true
-      : (Boolean(itemPeaje) && matchesPeajeName(filterPeaje, itemPeaje));
+      : filterPeaje === '__SIN_PEAJE__'
+        ? !itemPeaje
+        : (Boolean(itemPeaje) && matchesPeajeName(filterPeaje, itemPeaje));
     return matchesSearch && matchesPeajeFilter;
   });
 
@@ -228,7 +235,9 @@ export default function OpportunitiesMatrix({
   const abrirFormularioNuevo = () => {
     if (!hasValidSector) return;
     setManualRiskMode(false);
-    const defaultPeaje = !isSGI && userPeaje ? userPeaje : (filterPeaje !== 'Todos' ? filterPeaje : '');
+    const defaultPeaje = !isSGI && userPeaje
+      ? userPeaje
+      : (filterPeaje !== 'Todos' && filterPeaje !== '__SIN_PEAJE__' ? filterPeaje : '');
     const defaultConcesion = !isSGI ? lockedConcesion : (defaultPeaje ? getConcesionForPeaje(defaultPeaje) : '');
     setSelectedOpp({
       tipo: 'Oportunidad',
@@ -296,6 +305,7 @@ export default function OpportunitiesMatrix({
       concesion: targetConcesion,
       ...(targetPeaje ? { peaje: targetPeaje } : {}),
       ...(targetSitio ? { sitio: targetSitio } : {}),
+      creadoPor: selectedOpp.creadoPor || userEmail || '',
       tipo: 'Oportunidad',
       // Mantiene compatibilidad de lectura con ChatbotWidget u otros consumidores de sgi_risks
       riesgo: selectedOpp.oportunidad,
@@ -446,9 +456,18 @@ export default function OpportunitiesMatrix({
         <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
           {/* SECCIÓN 1: IDENTIFICACIÓN Y ANÁLISIS */}
           <div style={{ gridColumn: '1 / -1' }}>
-            <h4 style={{ borderBottom: '2px solid #86efac', paddingBottom: '8px', marginBottom: '8px', color: '#15803d', fontSize: '14px', textTransform: 'uppercase' }}>
-              1. Identificación y Análisis de la Oportunidad
+            <h4 style={{ borderBottom: '2px solid #86efac', paddingBottom: '8px', marginBottom: '10px', color: '#15803d', fontSize: '14px', textTransform: 'uppercase' }}>
+              1. Sector, Peaje e Identificación de la Oportunidad
             </h4>
+            {!isSGI && userPeaje ? (
+              <div style={{ padding: '10px 14px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', fontSize: '12.5px', color: '#166534' }}>
+                <strong>Asignación automática por usuario:</strong> Se registrará en <strong>{userSector}</strong> · Concesión <strong>{lockedConcesion || getConcesionForPeaje(userPeaje)}</strong> · Peaje <strong>{userPeaje}</strong>.
+              </div>
+            ) : (
+              <div style={{ padding: '10px 14px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '12px', color: '#475569' }}>
+                Seleccioná primero el <strong>Sector</strong>, la <strong>Concesión</strong> y (si corresponde) el <strong>Peaje / Base Operativa</strong> antes de detallar la oportunidad.
+              </div>
+            )}
           </div>
 
           <div>
@@ -1066,14 +1085,15 @@ export default function OpportunitiesMatrix({
             >
               {(!isSGI && userPeaje) ? (
                 <>
-                  <option value="Todos">{userPeaje} + Generales</option>
-                  <option value={userPeaje}>Solo Peaje: {userPeaje}</option>
+                  <option value="Todos">{userPeaje} + Generales ({opportunities.length})</option>
+                  <option value={userPeaje}>Solo Peaje: {userPeaje} ({countForPeaje(userPeaje)})</option>
                 </>
               ) : (
                 <>
-                  <option value="Todos">Todos los Peajes / Bases</option>
+                  <option value="Todos">Todos los Peajes / Bases ({opportunities.length})</option>
+                  <option value="__SIN_PEAJE__">Sin peaje asignado / Generales ({countWithoutPeaje})</option>
                   {availablePeajesForFilter.map((p) => (
-                    <option key={p.value} value={p.value}>{p.label}</option>
+                    <option key={p.value} value={p.value}>{p.label} ({countForPeaje(p.value)})</option>
                   ))}
                 </>
               )}
@@ -1226,7 +1246,23 @@ export default function OpportunitiesMatrix({
             {!loading && filteredOpps.length === 0 && (
               <tr>
                 <td colSpan="12" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-secondary)' }}>
-                  No hay oportunidades registradas para los filtros seleccionados. Haz clic en <strong>+ Nueva Oportunidad</strong> para cargar la primera (PAU/04-A2).
+                  {filterPeaje !== 'Todos' && filterPeaje !== '__SIN_PEAJE__' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                      <span>
+                        Todavía no hay oportunidades asignadas al peaje <strong>{filterPeaje}</strong>. Las oportunidades sin peaje aparecen en <strong>Todos los Peajes / Bases</strong>.
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setFilterPeaje('Todos')}
+                        style={{ fontSize: '12px', padding: '6px 14px' }}
+                      >
+                        Ver todos los peajes ({opportunities.length})
+                      </button>
+                    </div>
+                  ) : (
+                    <>No hay oportunidades registradas para los filtros seleccionados. Haz clic en <strong>+ Nueva Oportunidad</strong> para cargar la primera (PAU/04-A2).</>
+                  )}
                 </td>
               </tr>
             )}

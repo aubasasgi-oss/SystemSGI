@@ -13,7 +13,7 @@ const SECTORES = [
 const CONCESIONES = ["BALP", "SVIA", "BALP-SVIA"];
 
 export default function Opportunities() {
-  const { userRole, userSector, userPeaje, userSectorDisplay } = useAuth();
+  const { user, userRole, userSector, userPeaje, userSectorDisplay } = useAuth();
   const isSGI = userRole === 'SGI';
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -77,6 +77,7 @@ export default function Opportunities() {
         userSector={userSector}
         userPeaje={userPeaje}
         userSectorDisplay={userSectorDisplay}
+        userEmail={user?.email || ''}
         canEdit={canEdit}
         onReload={cargarDatos}
       />

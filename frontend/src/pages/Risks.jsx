@@ -54,7 +54,7 @@ const DetailCampo = ({ label, valor, ancho }) => (
 
 
 export default function Risks() {
-  const { userRole, userSector, userPeaje, userSectorDisplay } = useAuth();
+  const { user, userRole, userSector, userPeaje, userSectorDisplay } = useAuth();
   const isSGI = userRole === 'SGI';
   const [activeTab, setActiveTab] = useState('matriz'); // 'matriz' or 'validacion'
   const [risks, setRisks] = useState([]);
@@ -118,7 +118,7 @@ export default function Risks() {
     }
   }, [risks, filterYear, userSector, userPeaje, isSGI]);
 
-  const matchesScope = (r) => {
+  const matchesScopeWithoutPeaje = (r) => {
     const matchesYear = r.año === filterYear;
     const matchesSector = !isSGI
       ? matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio)
@@ -127,14 +127,23 @@ export default function Risks() {
           : filterSector === "SGI"
             ? r.sector === "SGI"
             : (r.sector === filterSector || matchesUserSector(filterSector, '', r.sector, r.concesion, r.peaje || r.sitio)));
+    return matchesYear && matchesSector;
+  };
+
+  const matchesScope = (r) => {
+    if (!matchesScopeWithoutPeaje(r)) return false;
     const itemPeaje = r.peaje || r.sitio || '';
-    const matchesPeajeFilter = filterPeaje === "Todos"
-      ? true
-      : (Boolean(itemPeaje) && matchesPeajeName(filterPeaje, itemPeaje));
-    return matchesYear && matchesSector && matchesPeajeFilter;
+    if (filterPeaje === "Todos") return true;
+    if (filterPeaje === "__SIN_PEAJE__") return !itemPeaje;
+    return Boolean(itemPeaje) && matchesPeajeName(filterPeaje, itemPeaje);
   };
 
   const allRisksOnly = risks.filter(r => r.tipo !== 'Oportunidad');
+
+  const risksInCurrentScope = allRisksOnly.filter(matchesScopeWithoutPeaje);
+  const countWithoutPeaje = risksInCurrentScope.filter(r => !(r.peaje || r.sitio)).length;
+  const countForPeaje = (peajeVal) =>
+    risksInCurrentScope.filter(r => Boolean(r.peaje || r.sitio) && matchesPeajeName(peajeVal, r.peaje || r.sitio)).length;
 
   const filteredRisks = allRisksOnly.filter(r => {
     const q = searchTerm.toLowerCase();
@@ -142,7 +151,8 @@ export default function Risks() {
       (r.riesgo || '').toLowerCase().includes(q) ||
       (r.proceso || '').toLowerCase().includes(q) ||
       (r.peaje || r.sitio || '').toLowerCase().includes(q) ||
-      (r.concesion || '').toLowerCase().includes(q);
+      (r.concesion || '').toLowerCase().includes(q) ||
+      (r.creadoPor || '').toLowerCase().includes(q);
     return matchesSearch && matchesScope(r);
   });
 
@@ -156,7 +166,17 @@ export default function Risks() {
   const handleSave = (e) => {
     e.preventDefault();
     setSaving(true);
-    guardarRiesgo(selectedRisk)
+    const lockedPeaje = !isSGI && userPeaje ? userPeaje : (selectedRisk?.peaje || selectedRisk?.sitio || '');
+    const autoConcesion = lockedPeaje ? getConcesionForPeaje(lockedPeaje) : '';
+    const payload = {
+      ...selectedRisk,
+      sector: !isSGI ? (selectedRisk?.sector || userSector) : selectedRisk?.sector,
+      concesion: (!isSGI && autoConcesion) ? autoConcesion : (selectedRisk?.concesion || autoConcesion),
+      peaje: lockedPeaje,
+      sitio: lockedPeaje,
+      creadoPor: selectedRisk?.creadoPor || user?.email || '',
+    };
+    guardarRiesgo(payload)
       .then(() => {
         cargarRiesgos();
         setViewMode('table');
@@ -461,11 +481,22 @@ export default function Risks() {
                   <button 
                     className="btn btn-primary"
                     onClick={() => {
-                      const defaultPeaje = !isSGI && userPeaje ? userPeaje : (filterPeaje !== 'Todos' ? filterPeaje : '');
-                      const defaultConcesion = defaultPeaje ? getConcesionForPeaje(defaultPeaje) : '';
+                      const defaultPeaje = !isSGI && userPeaje
+                        ? userPeaje
+                        : (filterPeaje !== 'Todos' && filterPeaje !== '__SIN_PEAJE__' ? filterPeaje : '');
+                      const defaultConcesion = defaultPeaje
+                        ? getConcesionForPeaje(defaultPeaje)
+                        : (!isSGI && (userSector || '').toLowerCase().includes('svia')
+                            ? 'SVIA'
+                            : !isSGI && ((userSector || '').toLowerCase().includes('balp') || (userSector || '').toLowerCase().includes('alp'))
+                              ? 'BALP'
+                              : '');
                       setSelectedRisk({
                         tipo: 'Riesgo',
-                        riesgo: '', causas: '', consecuencias: '', proceso: '', sector: userRole !== 'SGI' ? userSector : '', concesion: defaultConcesion, peaje: defaultPeaje, sitio: defaultPeaje,
+                        riesgo: '', causas: '', consecuencias: '', proceso: '',
+                        sector: userRole !== 'SGI' ? userSector : (filterSector !== 'Todos' ? filterSector : ''),
+                        concesion: defaultConcesion, peaje: defaultPeaje, sitio: defaultPeaje,
+                        creadoPor: user?.email || '',
                         probabilidad: 1, impacto: 1, decision: 'MITIGAR', accionDecision: '', planAccion: '', fechaImplementacion: '', responsable: '',
                         probabilidadResidual: 1, impactoResidual: 1, ocurrio: '', eficacia: '', motivoEficaz: '', fechaEficacia: '', responsableEficacia: '', año: filterYear
                       });
@@ -524,14 +555,15 @@ export default function Risks() {
                     >
                       {(!isSGI && userPeaje) ? (
                         <>
-                          <option value="Todos">{userPeaje} + Generales</option>
-                          <option value={userPeaje}>Solo Peaje: {userPeaje}</option>
+                          <option value="Todos">{userPeaje} + Generales ({risksInCurrentScope.length})</option>
+                          <option value={userPeaje}>Solo Peaje: {userPeaje} ({countForPeaje(userPeaje)})</option>
                         </>
                       ) : (
                         <>
-                          <option value="Todos">Todos los Peajes / Bases</option>
+                          <option value="Todos">Todos los Peajes / Bases ({risksInCurrentScope.length})</option>
+                          <option value="__SIN_PEAJE__">Sin peaje asignado / Generales ({countWithoutPeaje})</option>
                           {availablePeajesForFilter.map(p => (
-                            <option key={p.value} value={p.value}>{p.label}</option>
+                            <option key={p.value} value={p.value}>{p.label} ({countForPeaje(p.value)})</option>
                           ))}
                         </>
                       )}
@@ -622,7 +654,23 @@ export default function Risks() {
                     {!loadingRisks && filteredRisks.length === 0 && (
                       <tr>
                         <td colSpan="12" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-secondary)' }}>
-                          No se encontraron riesgos para los filtros seleccionados.
+                          {filterPeaje !== 'Todos' && filterPeaje !== '__SIN_PEAJE__' ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                              <span>
+                                Todavía no hay riesgos asignados al peaje <strong>{filterPeaje}</strong>. Los riesgos cargados previamente sin peaje figuran en <strong>Todos los Peajes / Bases</strong> (podés editarlos para asignarles peaje o cargar uno nuevo).
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => setFilterPeaje('Todos')}
+                                style={{ fontSize: '12px', padding: '6px 14px' }}
+                              >
+                                Ver todos los peajes ({risksInCurrentScope.length})
+                              </button>
+                            </div>
+                          ) : (
+                            'No se encontraron riesgos para los filtros seleccionados.'
+                          )}
                         </td>
                       </tr>
                     )}
@@ -657,7 +705,88 @@ export default function Risks() {
               <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
 
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <h4 style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '8px', marginBottom: '16px', color: '#64748b' }}>Identificación del Riesgo</h4>
+                  <h4 style={{ borderBottom: '2px solid #bae6fd', paddingBottom: '8px', marginBottom: '12px', color: '#0369a1' }}>
+                    1. Sector, Concesión y Peaje / Base Operativa
+                  </h4>
+                  {!isSGI && userPeaje ? (
+                    <div style={{ padding: '12px 16px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px', fontSize: '13px', color: '#0369a1' }}>
+                      <strong>Asignación automática por usuario:</strong> Este riesgo se registrará automáticamente en <strong>{userSector}</strong> · Concesión <strong>{getConcesionForPeaje(userPeaje) || selectedRisk?.concesion}</strong> · Peaje <strong>{userPeaje}</strong> ({user?.email}).
+                    </div>
+                  ) : (
+                    <div style={{ padding: '10px 14px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '12px', color: '#475569' }}>
+                      Antes de cargar el riesgo, seleccioná el <strong>Sector</strong>, la <strong>Concesión</strong> y (si corresponde a un peaje específico como La Huella, Dock Sud, Hudson, etc.) el <strong>Peaje / Base Operativa</strong>.
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="form-label">Sector (controla quién puede ver/editar este riesgo)</label>
+                  <select
+                    className="form-control"
+                    value={!isSGI ? (selectedRisk?.sector || userSector || '') : (selectedRisk?.sector || '')}
+                    onChange={e => setSelectedRisk({...selectedRisk, sector: e.target.value})}
+                    disabled={!isSGI}
+                    required
+                  >
+                    {!isSGI ? (
+                      <option value={selectedRisk?.sector || userSector || ''}>{userSectorDisplay || selectedRisk?.sector || userSector}</option>
+                    ) : (
+                      <>
+                        <option value="">Seleccionar...</option>
+                        {SECTORES.filter(s => s !== 'Todos').map(s => <option key={s} value={s}>{s}</option>)}
+                      </>
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Concesión</label>
+                  <select
+                    className="form-control"
+                    value={(!isSGI && userPeaje) ? (getConcesionForPeaje(userPeaje) || selectedRisk?.concesion || '') : (selectedRisk?.concesion || '')}
+                    onChange={e => setSelectedRisk({...selectedRisk, concesion: e.target.value})}
+                    disabled={!isSGI && Boolean(userPeaje)}
+                    required
+                  >
+                    <option value="">Seleccionar...</option>
+                    {CONCESIONES.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Peaje / Base Operativa {isSGI ? '(Elegir si aplica a un peaje)' : ''}</label>
+                  <select
+                    className="form-control"
+                    value={(!isSGI && userPeaje) ? userPeaje : (selectedRisk?.peaje || selectedRisk?.sitio || '')}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const autoConc = val ? getConcesionForPeaje(val) : '';
+                      setSelectedRisk({
+                        ...selectedRisk,
+                        peaje: val,
+                        sitio: val,
+                        ...(autoConc ? { concesion: autoConc } : {}),
+                      });
+                    }}
+                    disabled={!isSGI && Boolean(userPeaje)}
+                  >
+                    {(!isSGI && userPeaje) ? (
+                      <option value={userPeaje}>{userPeaje} (Asignado por tu usuario)</option>
+                    ) : (
+                      <>
+                        <option value="">General / Todos los peajes</option>
+                        {PEAJES_AUBASA.filter(p => !selectedRisk?.concesion || selectedRisk.concesion === 'BALP-SVIA' || p.concesion === selectedRisk.concesion).map(p => (
+                          <option key={p.value} value={p.value}>{p.label}</option>
+                        ))}
+                      </>
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Proceso Relacionado</label>
+                  <input type="text" className="form-control" placeholder="Escribir el proceso..." value={selectedRisk?.proceso || ''} onChange={e => setSelectedRisk({...selectedRisk, proceso: e.target.value})} required />
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <h4 style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '8px', marginBottom: '16px', marginTop: '8px', color: '#64748b' }}>2. Identificación del Riesgo</h4>
                 </div>
 
                 <div style={{ gridColumn: '1 / -1' }}>
@@ -676,53 +805,6 @@ export default function Risks() {
                 <div>
                   <label className="form-label">Consecuencias (¿Cuál es el Impacto?)</label>
                   <textarea className="form-control" rows="3" value={selectedRisk?.consecuencias} onChange={e => setSelectedRisk({...selectedRisk, consecuencias: e.target.value})} required></textarea>
-                </div>
-                <div>
-                  <label className="form-label">Proceso Relacionado</label>
-                  <input type="text" className="form-control" placeholder="Escribir el proceso..." value={selectedRisk?.proceso || ''} onChange={e => setSelectedRisk({...selectedRisk, proceso: e.target.value})} required />
-                </div>
-                <div>
-                  <label className="form-label">Sector (controla quién puede ver/editar este riesgo)</label>
-                  <select className="form-control" value={selectedRisk?.sector || ''} onChange={e => setSelectedRisk({...selectedRisk, sector: e.target.value})} required>
-                    <option value="">Seleccionar...</option>
-                    {SECTORES.filter(s => s !== 'Todos').map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="form-label">Concesión</label>
-                  <select className="form-control" value={selectedRisk?.concesion || ''} onChange={e => setSelectedRisk({...selectedRisk, concesion: e.target.value})} required>
-                    <option value="">Seleccionar...</option>
-                    {CONCESIONES.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="form-label">Peaje / Base Operativa (Opcional)</label>
-                  <select
-                    className="form-control"
-                    value={(!isSGI && userPeaje) ? userPeaje : (selectedRisk?.peaje || selectedRisk?.sitio || '')}
-                    onChange={e => {
-                      const val = e.target.value;
-                      const autoConc = val ? getConcesionForPeaje(val) : '';
-                      setSelectedRisk({
-                        ...selectedRisk,
-                        peaje: val,
-                        sitio: val,
-                        ...(autoConc ? { concesion: autoConc } : {}),
-                      });
-                    }}
-                    disabled={!isSGI && Boolean(userPeaje)}
-                  >
-                    {(!isSGI && userPeaje) ? (
-                      <option value={userPeaje}>{userPeaje}</option>
-                    ) : (
-                      <>
-                        <option value="">General / Todos los peajes</option>
-                        {PEAJES_AUBASA.filter(p => !selectedRisk?.concesion || selectedRisk.concesion === 'BALP-SVIA' || p.concesion === selectedRisk.concesion).map(p => (
-                          <option key={p.value} value={p.value}>{p.label}</option>
-                        ))}
-                      </>
-                    )}
-                  </select>
                 </div>
 
                 <div style={{ gridColumn: '1 / -1' }}>
@@ -877,6 +959,7 @@ export default function Risks() {
                     {selectedRisk.sector && <span className="badge" style={{ backgroundColor: '#eff6ff', color: '#1d4ed8' }}>Sector: {selectedRisk.sector}</span>}
                     {selectedRisk.concesion && <span className="badge" style={{ backgroundColor: '#f0fdf4', color: '#15803d' }}>Concesión: {selectedRisk.concesion}</span>}
                     {(selectedRisk.peaje || selectedRisk.sitio) && <span className="badge" style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}>Peaje: {selectedRisk.peaje || selectedRisk.sitio}</span>}
+                    {selectedRisk.creadoPor && <span className="badge" style={{ backgroundColor: '#f8fafc', color: '#64748b' }}>Cargado por: {selectedRisk.creadoPor}</span>}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
