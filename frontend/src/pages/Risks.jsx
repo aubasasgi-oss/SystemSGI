@@ -4,7 +4,7 @@ import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Do
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { listarRiesgos, guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
-import { matchesUserSector } from '../lib/sectoresAubasa';
+import { matchesUserSector, PEAJES_AUBASA, matchesPeajeName, getConcesionForPeaje } from '../lib/sectoresAubasa';
 import RiskHeatmap from '../components/RiskHeatmap';
 
 const SECTORES = [
@@ -65,7 +65,21 @@ export default function Risks() {
   const [filterYear, setFilterYear] = useState(2026);
   // Si no es SGI, forzar el filtro a su propio sector
   const [filterSector, setFilterSector] = useState(isSGI ? "Todos" : userSector);
+  const [filterPeaje, setFilterPeaje] = useState("Todos");
   const [closureAlert, setClosureAlert] = useState(false);
+
+  useEffect(() => {
+    setFilterSector(isSGI ? "Todos" : userSector);
+    setFilterPeaje("Todos");
+  }, [isSGI, userSector, userPeaje]);
+
+  const availablePeajesForFilter = (() => {
+    if (!isSGI && userPeaje) return PEAJES_AUBASA.filter(p => matchesPeajeName(userPeaje, p.value));
+    const uNorm = (isSGI ? filterSector : (userSector || '')).toLowerCase();
+    if (uNorm.includes('svia')) return PEAJES_AUBASA.filter(p => p.concesion === 'SVIA');
+    if (uNorm.includes('balp') || uNorm.includes('alp')) return PEAJES_AUBASA.filter(p => p.concesion === 'BALP');
+    return PEAJES_AUBASA;
+  })();
 
   // Validation Checklist State
   const [validationData, setValidationData] = useState({
@@ -108,14 +122,27 @@ export default function Risks() {
     const matchesYear = r.año === filterYear;
     const matchesSector = !isSGI
       ? matchesUserSector(userSector, userPeaje, r.sector, r.concesion, r.peaje || r.sitio)
-      : (filterSector === "Todos" ? true : r.sector === filterSector);
-    return matchesYear && matchesSector;
+      : (filterSector === "Todos"
+          ? true
+          : filterSector === "SGI"
+            ? r.sector === "SGI"
+            : (r.sector === filterSector || matchesUserSector(filterSector, '', r.sector, r.concesion, r.peaje || r.sitio)));
+    const itemPeaje = r.peaje || r.sitio || '';
+    const matchesPeajeFilter = filterPeaje === "Todos"
+      ? true
+      : (Boolean(itemPeaje) && matchesPeajeName(filterPeaje, itemPeaje));
+    return matchesYear && matchesSector && matchesPeajeFilter;
   };
 
   const allRisksOnly = risks.filter(r => r.tipo !== 'Oportunidad');
 
   const filteredRisks = allRisksOnly.filter(r => {
-    const matchesSearch = (r.riesgo || '').toLowerCase().includes(searchTerm.toLowerCase()) || (r.proceso || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      (r.riesgo || '').toLowerCase().includes(q) ||
+      (r.proceso || '').toLowerCase().includes(q) ||
+      (r.peaje || r.sitio || '').toLowerCase().includes(q) ||
+      (r.concesion || '').toLowerCase().includes(q);
     return matchesSearch && matchesScope(r);
   });
 
@@ -434,9 +461,11 @@ export default function Risks() {
                   <button 
                     className="btn btn-primary"
                     onClick={() => {
+                      const defaultPeaje = !isSGI && userPeaje ? userPeaje : (filterPeaje !== 'Todos' ? filterPeaje : '');
+                      const defaultConcesion = defaultPeaje ? getConcesionForPeaje(defaultPeaje) : '';
                       setSelectedRisk({
                         tipo: 'Riesgo',
-                        riesgo: '', causas: '', consecuencias: '', proceso: '', sector: userRole !== 'SGI' ? userSector : '', concesion: '',
+                        riesgo: '', causas: '', consecuencias: '', proceso: '', sector: userRole !== 'SGI' ? userSector : '', concesion: defaultConcesion, peaje: defaultPeaje, sitio: defaultPeaje,
                         probabilidad: 1, impacto: 1, decision: 'MITIGAR', accionDecision: '', planAccion: '', fechaImplementacion: '', responsable: '',
                         probabilidadResidual: 1, impactoResidual: 1, ocurrio: '', eficacia: '', motivoEficaz: '', fechaEficacia: '', responsableEficacia: '', año: filterYear
                       });
@@ -459,20 +488,19 @@ export default function Risks() {
               )}
             
               <div className="glass table-container animate-fade-in delay-1" style={{overflowX: 'auto'}}>
-                <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '16px', alignItems: 'center' }}>
+                <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <div style={{ position: 'relative', width: '250px' }}>
                     <Search size={18} style={{ position: 'absolute', top: '10px', left: '12px', color: 'var(--text-secondary)' }} />
                     <input 
                       type="text" 
-                      placeholder="Buscar riesgo..." 
+                      placeholder="Buscar riesgo, proceso o peaje..." 
                       className="form-control" 
                       style={{ paddingLeft: '36px' }}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <select className="form-control" value={filterYear} onChange={e => setFilterYear(Number(e.target.value))} style={{ width: '120px' }}>
                       <option value={2025}>Año 2025</option>
                       <option value={2026}>Año 2026</option>
@@ -488,8 +516,27 @@ export default function Risks() {
                       {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
                       {isSGI && SECTORES.filter(s => s !== "Todos").map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
+                    <select
+                      className="form-control"
+                      value={filterPeaje}
+                      onChange={e => setFilterPeaje(e.target.value)}
+                      title="Filtrar por Peaje / Base Operativa"
+                    >
+                      {(!isSGI && userPeaje) ? (
+                        <>
+                          <option value="Todos">{userPeaje} + Generales</option>
+                          <option value={userPeaje}>Solo Peaje: {userPeaje}</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="Todos">Todos los Peajes / Bases</option>
+                          {availablePeajesForFilter.map(p => (
+                            <option key={p.value} value={p.value}>{p.label}</option>
+                          ))}
+                        </>
+                      )}
+                    </select>
                   </div>
-                </div>
                 </div>
                 
                 <table className="data-table" style={{minWidth: '1500px'}}>
@@ -499,7 +546,7 @@ export default function Risks() {
                       <th style={{textAlign:'center', width: '90px'}}>Tipo</th>
                       <th style={{width: '180px'}}>Riesgo</th>
                       <th style={{width: '180px'}}>Causas / Consecuencias</th>
-                      <th style={{width: '140px'}}>Proceso / Sector / Concesión</th>
+                      <th style={{width: '160px'}}>Proceso / Sector / Peaje</th>
                       <th style={{textAlign:'center', width: '90px'}}>Inherente</th>
                       <th style={{width: '150px'}}>Decisión / Plan de Acción</th>
                       <th style={{textAlign:'center', width: '90px'}}>Residual</th>
@@ -522,9 +569,16 @@ export default function Risks() {
                           <div style={{fontSize: '12px', color: '#64748b', maxWidth: '180px', WebkitLineClamp: 2, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis'}} title={r.consecuencias}><strong>Consec:</strong> {r.consecuencias}</div>
                         </td>
                         <td>
-                          <div style={{fontSize: '12px', marginBottom: '4px', maxWidth: '140px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}} title={r.proceso}>{r.proceso}</div>
+                          <div style={{fontSize: '12px', marginBottom: '4px', maxWidth: '160px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}} title={r.proceso}>{r.proceso}</div>
                           <div style={{fontSize: '11px', color: '#475569'}}><strong>Sector:</strong> {r.sector}</div>
                           {r.concesion && <div style={{fontSize: '11px', color: '#64748b'}}><strong>Concesión:</strong> {r.concesion}</div>}
+                          {(r.peaje || r.sitio) && (
+                            <div style={{ marginTop: '3px' }}>
+                              <span style={{ display: 'inline-block', padding: '1px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, backgroundColor: '#e0f2fe', color: '#0369a1' }}>
+                                Peaje: {r.peaje || r.sitio}
+                              </span>
+                            </div>
+                          )}
                         </td>
                         <td style={{textAlign:'center'}}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -639,6 +693,35 @@ export default function Risks() {
                   <select className="form-control" value={selectedRisk?.concesion || ''} onChange={e => setSelectedRisk({...selectedRisk, concesion: e.target.value})} required>
                     <option value="">Seleccionar...</option>
                     {CONCESIONES.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Peaje / Base Operativa (Opcional)</label>
+                  <select
+                    className="form-control"
+                    value={(!isSGI && userPeaje) ? userPeaje : (selectedRisk?.peaje || selectedRisk?.sitio || '')}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const autoConc = val ? getConcesionForPeaje(val) : '';
+                      setSelectedRisk({
+                        ...selectedRisk,
+                        peaje: val,
+                        sitio: val,
+                        ...(autoConc ? { concesion: autoConc } : {}),
+                      });
+                    }}
+                    disabled={!isSGI && Boolean(userPeaje)}
+                  >
+                    {(!isSGI && userPeaje) ? (
+                      <option value={userPeaje}>{userPeaje}</option>
+                    ) : (
+                      <>
+                        <option value="">General / Todos los peajes</option>
+                        {PEAJES_AUBASA.filter(p => !selectedRisk?.concesion || selectedRisk.concesion === 'BALP-SVIA' || p.concesion === selectedRisk.concesion).map(p => (
+                          <option key={p.value} value={p.value}>{p.label}</option>
+                        ))}
+                      </>
+                    )}
                   </select>
                 </div>
 
@@ -793,6 +876,7 @@ export default function Risks() {
                     {selectedRisk.proceso && <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>{selectedRisk.proceso}</span>}
                     {selectedRisk.sector && <span className="badge" style={{ backgroundColor: '#eff6ff', color: '#1d4ed8' }}>Sector: {selectedRisk.sector}</span>}
                     {selectedRisk.concesion && <span className="badge" style={{ backgroundColor: '#f0fdf4', color: '#15803d' }}>Concesión: {selectedRisk.concesion}</span>}
+                    {(selectedRisk.peaje || selectedRisk.sitio) && <span className="badge" style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}>Peaje: {selectedRisk.peaje || selectedRisk.sitio}</span>}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Search, Edit2, Lock, Plus, Download, Trash2, Lightbulb,
   TrendingUp, AlertTriangle, CheckCircle2, HelpCircle, Link2
@@ -6,7 +6,7 @@ import {
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
-import { getConcesionForPeaje } from '../lib/sectoresAubasa';
+import { getConcesionForPeaje, PEAJES_AUBASA, matchesPeajeName } from '../lib/sectoresAubasa';
 import OpportunitiesHeatmap from './OpportunitiesHeatmap';
 
 const NIVEL_INVERSION_OPCIONES = [
@@ -175,7 +175,12 @@ export default function OpportunitiesMatrix({
   onReload,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterPeaje, setFilterPeaje] = useState('Todos');
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'form' | 'detail'
+
+  useEffect(() => {
+    setFilterPeaje('Todos');
+  }, [isSGI, userSector, userPeaje]);
   const [selectedOpp, setSelectedOpp] = useState(null);
   const [saving, setSaving] = useState(false);
   const [showCriteria, setShowCriteria] = useState(false);
@@ -195,9 +200,22 @@ export default function OpportunitiesMatrix({
 
   const hasValidSector = isSGI || (Boolean(userSector) && userSector !== 'Pendiente de Asignación');
 
+  const availablePeajesForFilter = (() => {
+    if (!isSGI && userPeaje) return PEAJES_AUBASA.filter((p) => matchesPeajeName(userPeaje, p.value));
+    const uNorm = (isSGI ? filterSector : (userSector || '')).toLowerCase();
+    if (uNorm.includes('svia')) return PEAJES_AUBASA.filter((p) => p.concesion === 'SVIA');
+    if (uNorm.includes('balp') || uNorm.includes('alp')) return PEAJES_AUBASA.filter((p) => p.concesion === 'BALP');
+    return PEAJES_AUBASA;
+  })();
+
   const filteredOpps = opportunities.filter((o) => {
-    const text = `${o.oportunidad || o.riesgo || ''} ${o.impactoEsperado || o.consecuencias || ''} ${o.proceso || ''} ${o.sector || ''}`.toLowerCase();
-    return text.includes(searchTerm.toLowerCase());
+    const text = `${o.oportunidad || o.riesgo || ''} ${o.impactoEsperado || o.consecuencias || ''} ${o.proceso || ''} ${o.sector || ''} ${o.peaje || o.sitio || ''} ${o.concesion || ''}`.toLowerCase();
+    const matchesSearch = text.includes(searchTerm.toLowerCase());
+    const itemPeaje = o.peaje || o.sitio || '';
+    const matchesPeajeFilter = filterPeaje === 'Todos'
+      ? true
+      : (Boolean(itemPeaje) && matchesPeajeName(filterPeaje, itemPeaje));
+    return matchesSearch && matchesPeajeFilter;
   });
 
   const stats = {
@@ -210,13 +228,15 @@ export default function OpportunitiesMatrix({
   const abrirFormularioNuevo = () => {
     if (!hasValidSector) return;
     setManualRiskMode(false);
+    const defaultPeaje = !isSGI && userPeaje ? userPeaje : (filterPeaje !== 'Todos' ? filterPeaje : '');
+    const defaultConcesion = !isSGI ? lockedConcesion : (defaultPeaje ? getConcesionForPeaje(defaultPeaje) : '');
     setSelectedOpp({
       tipo: 'Oportunidad',
       año: filterYear,
       sector: !isSGI ? userSector : '',
-      concesion: !isSGI ? lockedConcesion : '',
-      peaje: !isSGI && userPeaje ? userPeaje : '',
-      sitio: !isSGI && userPeaje ? userPeaje : '',
+      concesion: defaultConcesion,
+      peaje: defaultPeaje,
+      sitio: defaultPeaje,
       proceso: '',
       origen: 'Desempeño de Procesos / Indicadores',
       oportunidad: '',
@@ -471,6 +491,39 @@ export default function OpportunitiesMatrix({
                   <option value="">Todas / No aplica</option>
                   {concesiones.map((c) => (
                     <option key={c} value={c}>{c}</option>
+                  ))}
+                </>
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="form-label">Peaje / Base Operativa (Opcional)</label>
+            <select
+              className="form-control"
+              value={(!isSGI && userPeaje) ? userPeaje : (selectedOpp.peaje || selectedOpp.sitio || '')}
+              onChange={(e) => {
+                const val = e.target.value;
+                const autoConc = val ? getConcesionForPeaje(val) : '';
+                setSelectedOpp({
+                  ...selectedOpp,
+                  peaje: val,
+                  sitio: val,
+                  ...(!lockedConcesion && autoConc ? { concesion: autoConc } : {}),
+                });
+              }}
+              disabled={!isSGI && Boolean(userPeaje)}
+            >
+              {(!isSGI && userPeaje) ? (
+                <option value={userPeaje}>{userPeaje}</option>
+              ) : (
+                <>
+                  <option value="">General / Todos los peajes</option>
+                  {PEAJES_AUBASA.filter((p) => {
+                    const activeConc = (!isSGI && lockedConcesion) ? lockedConcesion : selectedOpp.concesion;
+                    return !activeConc || activeConc === 'BALP-SVIA' || p.concesion === activeConc;
+                  }).map((p) => (
+                    <option key={p.value} value={p.value}>{p.label}</option>
                   ))}
                 </>
               )}
@@ -796,6 +849,7 @@ export default function OpportunitiesMatrix({
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {selectedOpp.sector && <span className="badge" style={{ backgroundColor: '#eff6ff', color: '#1d4ed8' }}>Área: {selectedOpp.sector}</span>}
               {selectedOpp.concesion && <span className="badge" style={{ backgroundColor: '#f0fdf4', color: '#15803d' }}>Concesión: {selectedOpp.concesion}</span>}
+              {(selectedOpp.peaje || selectedOpp.sitio) && <span className="badge" style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}>Peaje: {selectedOpp.peaje || selectedOpp.sitio}</span>}
               {selectedOpp.proceso && <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>Proceso: {selectedOpp.proceso}</span>}
               {selectedOpp.origen && <span className="badge" style={{ backgroundColor: '#f5f3ff', color: '#6d28d9' }}>{selectedOpp.origen}</span>}
             </div>
@@ -1004,6 +1058,26 @@ export default function OpportunitiesMatrix({
               {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
               {isSGI && sectores.filter((s) => s !== 'Todos').map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
+            <select
+              className="form-control"
+              value={filterPeaje}
+              onChange={(e) => setFilterPeaje(e.target.value)}
+              title="Filtrar por Peaje / Base Operativa"
+            >
+              {(!isSGI && userPeaje) ? (
+                <>
+                  <option value="Todos">{userPeaje} + Generales</option>
+                  <option value={userPeaje}>Solo Peaje: {userPeaje}</option>
+                </>
+              ) : (
+                <>
+                  <option value="Todos">Todos los Peajes / Bases</option>
+                  {availablePeajesForFilter.map((p) => (
+                    <option key={p.value} value={p.value}>{p.label}</option>
+                  ))}
+                </>
+              )}
+            </select>
           </div>
         </div>
 
@@ -1051,6 +1125,13 @@ export default function OpportunitiesMatrix({
                     <div style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>{o.sector || '-'}</div>
                     {o.proceso && <div style={{ fontSize: '11px', color: '#64748b' }}>{o.proceso}</div>}
                     {o.concesion && <div style={{ fontSize: '11px', color: '#0369a1' }}>{o.concesion}</div>}
+                    {(o.peaje || o.sitio) && (
+                      <div style={{ marginTop: '3px' }}>
+                        <span style={{ display: 'inline-block', padding: '1px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, backgroundColor: '#e0f2fe', color: '#0369a1' }}>
+                          Peaje: {o.peaje || o.sitio}
+                        </span>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <div style={{ maxWidth: '240px', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }} title={o.oportunidad || o.riesgo}>
