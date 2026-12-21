@@ -332,17 +332,22 @@ const RiskHeatmap = ({
                 <AlertOctagon size={20} />
               </div>
               <div>
-                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
-                  Riesgo MUY ALTO / Inaceptable (15 - 25)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                    Riesgo MUY ALTO / Inaceptable (15 - 25)
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#dc2626', color: '#fff', letterSpacing: '0.3px' }}>
+                    SÍ · ACCIÓN OBLIGATORIA
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Requiere acción inmediata y prioritaria. Monitoreo MENSUAL.
+                  Plan de acción inmediato y prioritario. Monitoreo MENSUAL. Reevaluar si residual &gt; 9.
                 </p>
               </div>
             </div>
@@ -389,17 +394,22 @@ const RiskHeatmap = ({
                 <AlertTriangle size={20} />
               </div>
               <div>
-                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
-                  Riesgo ALTO (10 - 14)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                    Riesgo ALTO (10 - 14)
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#ea580c', color: '#fff', letterSpacing: '0.3px' }}>
+                    SÍ · ACCIÓN OBLIGATORIA
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Implementar medidas de mitigación adicionales. Monitoreo CUATRIMESTRAL.
+                  Implementar plan de mitigación para bajar residual a ≤ 9. Monitoreo CUATRIMESTRAL.
                 </p>
               </div>
             </div>
@@ -446,17 +456,22 @@ const RiskHeatmap = ({
                 <AlertCircle size={20} />
               </div>
               <div>
-                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
-                  Riesgo MEDIO (6 - 9)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                    Riesgo MEDIO (6 - 9)
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#fef08a', color: '#854d0e', border: '1px solid #fde047', letterSpacing: '0.3px' }}>
+                    NO OBLIGATORIA · CONTROLAR
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Tolerable con controles. Registrar acciones preventivas.
+                  Tolerable manteniendo controles actuales. Acción preventiva opcional según criterio del área.
                 </p>
               </div>
             </div>
@@ -503,17 +518,22 @@ const RiskHeatmap = ({
                 <Info size={20} />
               </div>
               <div>
-                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
-                  Riesgo BAJO / Aceptable (1 - 5)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                    Riesgo BAJO / Aceptable (1 - 5)
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', letterSpacing: '0.3px' }}>
+                    NO REQUIERE ACCIÓN
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Los controles existentes son suficientes. Revisión ANUAL.
+                  Se acepta el riesgo con los controles existentes. Revisión ANUAL.
                 </p>
               </div>
             </div>
@@ -532,6 +552,23 @@ const RiskHeatmap = ({
               {bandCounts.bajo}
             </span>
           </div>
+        </div>
+
+        <div
+          style={{
+            marginTop: '12px',
+            padding: '10px 12px',
+            borderRadius: '8px',
+            backgroundColor: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            fontSize: '11.5px',
+            color: '#1e40af',
+            lineHeight: 1.45,
+          }}
+        >
+          <strong>Regla de corte PAU/04 (Cláusula 6.1.2):</strong>{' '}
+          <strong>PxI ≥ 10 → SÍ se toma acción obligatoria</strong> (plan de acción, responsable y evaluación residual).{' '}
+          <strong>PxI ≤ 9 → NO es obligatorio abrir acción nueva</strong> (6–9 mantener controles / 1–5 aceptar).
         </div>
       </div>
     </div>

@@ -71,6 +71,9 @@ function getAnalisisRelacion(ratio) {
   if (ratio >= 150) {
     return {
       texto: 'SE MULTIPLICA LA INVERSIÓN, SE DEBERÍA TRATAR LA OPORTUNIDAD',
+      accion: 'SÍ · TOMAR ACCIÓN',
+      accionBg: '#166534',
+      accionColor: '#ffffff',
       bg: '#16a34a',
       color: '#ffffff',
       softBg: '#dcfce7',
@@ -81,6 +84,9 @@ function getAnalisisRelacion(ratio) {
   if (ratio > 100) {
     return {
       texto: 'BENEFICIO SUPERIOR A LA INVERSIÓN, OPORTUNIDAD FAVORABLE',
+      accion: 'SÍ · SEGÚN RECURSOS',
+      accionBg: '#115e59',
+      accionColor: '#ffffff',
       bg: '#0d9488',
       color: '#ffffff',
       softBg: '#ccfbf1',
@@ -91,6 +97,9 @@ function getAnalisisRelacion(ratio) {
   if (ratio === 100) {
     return {
       texto: 'BENEFICIO EQUIVALENTE A LA INVERSIÓN, EVALUAR VIABILIDAD',
+      accion: 'EVALUAR (OPCIONAL)',
+      accionBg: '#fef08a',
+      accionColor: '#854d0e',
       bg: '#ca8a04',
       color: '#ffffff',
       softBg: '#fef9c3',
@@ -100,6 +109,9 @@ function getAnalisisRelacion(ratio) {
   }
   return {
     texto: 'LA INVERSIÓN SUPERA AL BENEFICIO, REVISAR CONVENIENCIA',
+    accion: 'NO TOMAR ACCIÓN',
+    accionBg: '#fee2e2',
+    accionColor: '#b91c1c',
     bg: '#dc2626',
     color: '#ffffff',
     softBg: '#fee2e2',
@@ -554,21 +566,37 @@ export default function OpportunitiesMatrix({
               <div style={{ fontSize: '26px', fontWeight: '800', color: '#0f172a' }}>{ratioPreview}%</div>
             </div>
             <div style={{ flex: 1, minWidth: '260px', textAlign: 'right' }}>
-              <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>Análisis de la Relación Beneficio / Inversión</div>
-              <span
-                style={{
-                  display: 'inline-block',
-                  padding: '8px 14px',
-                  borderRadius: '8px',
-                  backgroundColor: analisisPreview.bg,
-                  color: analisisPreview.color,
-                  fontWeight: '700',
-                  fontSize: '12px',
-                  letterSpacing: '0.3px',
-                }}
-              >
-                {analisisPreview.texto}
-              </span>
+              <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>Análisis y Regla de Acción (PAU/04-A2)</div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
+                <span
+                  style={{
+                    display: 'inline-block',
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    backgroundColor: analisisPreview.accionBg,
+                    color: analisisPreview.accionColor,
+                    fontWeight: '800',
+                    fontSize: '11px',
+                    letterSpacing: '0.3px',
+                  }}
+                >
+                  {analisisPreview.accion}
+                </span>
+                <span
+                  style={{
+                    display: 'inline-block',
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    backgroundColor: analisisPreview.bg,
+                    color: analisisPreview.color,
+                    fontWeight: '700',
+                    fontSize: '12px',
+                    letterSpacing: '0.3px',
+                  }}
+                >
+                  {analisisPreview.texto}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -792,10 +820,15 @@ export default function OpportunitiesMatrix({
         <DetailSeccion titulo="2. Evaluación y Priorización (PAU/04-A2)">
           <DetailCampo label="Relación Beneficio / Inversión" valor={<strong style={{ fontSize: '18px' }}>{ratio}%</strong>} />
           <div>
-            <div style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>Análisis de la Relación</div>
-            <span style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '6px', backgroundColor: analisis.bg, color: analisis.color, fontWeight: '700', fontSize: '12px' }}>
-              {analisis.texto}
-            </span>
+            <div style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>Análisis y Regla de Acción</div>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}>
+              <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: '999px', backgroundColor: analisis.accionBg, color: analisis.accionColor, fontWeight: '800', fontSize: '10.5px', letterSpacing: '0.3px' }}>
+                {analisis.accion}
+              </span>
+              <span style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '6px', backgroundColor: analisis.bg, color: analisis.color, fontWeight: '700', fontSize: '12px' }}>
+                {analisis.texto}
+              </span>
+            </div>
           </div>
           <DetailCampo label="¿Tiene un Riesgo Asociado?" valor={selectedOpp.tieneRiesgoAsociado || 'No'} />
           <DetailCampo label="N° de Riesgo Asociado" valor={selectedOpp.tieneRiesgoAsociado === 'Sí' ? selectedOpp.riesgoAsociadoId : 'NO'} />
@@ -931,10 +964,10 @@ export default function OpportunitiesMatrix({
                 Fórmula: <code>(Impacto o Beneficio ÷ Nivel de Inversión) × 100</code>
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '11px' }}>
-                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#16a34a', color: '#fff', fontWeight: '700' }}>≥ 150%: Se multiplica la inversión, se debería tratar</span>
-                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#0d9488', color: '#fff', fontWeight: '700' }}>101% - 149%: Beneficio superior, oportunidad favorable</span>
-                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#ca8a04', color: '#fff', fontWeight: '700' }}>100%: Beneficio equivalente, evaluar viabilidad</span>
-                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#dc2626', color: '#fff', fontWeight: '700' }}>&lt; 100%: Inversión supera al beneficio, revisar</span>
+                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#16a34a', color: '#fff', fontWeight: '700' }}>≥ 150% [SÍ · ACCIÓN PRIORITARIA]: Se multiplica la inversión, se debería tratar</span>
+                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#0d9488', color: '#fff', fontWeight: '700' }}>101% - 149% [SÍ · SEGÚN RECURSOS]: Beneficio superior, planificar según presupuesto</span>
+                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#ca8a04', color: '#fff', fontWeight: '700' }}>100% [EVALUAR · OPCIONAL]: Beneficio equivalente, evaluar viabilidad estratégica</span>
+                <span style={{ padding: '4px 8px', borderRadius: '4px', backgroundColor: '#dc2626', color: '#fff', fontWeight: '700' }}>&lt; 100% [NO TOMAR ACCIÓN]: Inversión supera al beneficio, postergar o descartar</span>
               </div>
             </div>
           </div>
@@ -1035,21 +1068,37 @@ export default function OpportunitiesMatrix({
                     <span style={{ fontWeight: '800', fontSize: '14px', color: '#0f172a' }}>{ratio}%</span>
                   </td>
                   <td>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        padding: '6px 10px',
-                        borderRadius: '6px',
-                        backgroundColor: analisis.bg,
-                        color: analisis.color,
-                        fontWeight: '700',
-                        fontSize: '11px',
-                        lineHeight: '1.3',
-                        whiteSpace: 'normal',
-                      }}
-                    >
-                      {analisis.texto}
-                    </span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          backgroundColor: analisis.accionBg,
+                          color: analisis.accionColor,
+                          fontWeight: '800',
+                          fontSize: '9.5px',
+                          letterSpacing: '0.3px',
+                        }}
+                      >
+                        {analisis.accion}
+                      </span>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          backgroundColor: analisis.bg,
+                          color: analisis.color,
+                          fontWeight: '700',
+                          fontSize: '11px',
+                          lineHeight: '1.3',
+                          whiteSpace: 'normal',
+                        }}
+                      >
+                        {analisis.texto}
+                      </span>
+                    </div>
                   </td>
                   <td style={{ textAlign: 'center', fontWeight: '600' }}>
                     {tieneRiesgo === 'Sí' ? (

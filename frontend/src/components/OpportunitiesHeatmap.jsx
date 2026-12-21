@@ -291,17 +291,22 @@ const OpportunitiesHeatmap = ({ opportunities = [] }) => {
                 <TrendingUp size={19} />
               </div>
               <div>
-                <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
-                  PRIORITARIA (≥ 150%) — Zona Óptima (Arriba-Izquierda)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
+                    PRIORITARIA (≥ 150%) — Zona Óptima
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#16a34a', color: '#fff', letterSpacing: '0.3px' }}>
+                    SÍ · ACCIÓN PRIORITARIA
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Se multiplica la inversión. Se recomienda adoptar e implementar la oportunidad.
+                  Se multiplica la inversión. Armar plan de acción (Adoptar / Implementar) y verificar riesgo asociado.
                 </p>
               </div>
             </div>
@@ -348,17 +353,22 @@ const OpportunitiesHeatmap = ({ opportunities = [] }) => {
                 <CheckCircle2 size={19} />
               </div>
               <div>
-                <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
-                  FAVORABLE (101% - 149%)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
+                    FAVORABLE (101% - 149%)
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#0d9488', color: '#fff', letterSpacing: '0.3px' }}>
+                    SÍ · PLANIFICAR SEGÚN RECURSOS
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Beneficio superior a la inversión. Oportunidad favorable para planificar.
+                  Beneficio superior a la inversión. Incluir en planificación anual según presupuesto y recursos.
                 </p>
               </div>
             </div>
@@ -405,17 +415,22 @@ const OpportunitiesHeatmap = ({ opportunities = [] }) => {
                 <Scale size={19} />
               </div>
               <div>
-                <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
-                  EQUILIBRADA (100%) — Diagonal de Equilibrio
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
+                    EQUILIBRADA (100%) — Diagonal de Equilibrio
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#fef08a', color: '#854d0e', border: '1px solid #fde047', letterSpacing: '0.3px' }}>
+                    EVALUAR (NO OBLIGATORIA)
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  Beneficio equivalente a la inversión. Evaluar viabilidad y oportunidad estratégica.
+                  Beneficio equivalente a la inversión. Solo abordar si aporta valor estratégico, legal o de seguridad vial.
                 </p>
               </div>
             </div>
@@ -462,17 +477,22 @@ const OpportunitiesHeatmap = ({ opportunities = [] }) => {
                 <AlertCircle size={19} />
               </div>
               <div>
-                <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
-                  BAJA PRIORIDAD (&lt; 100%) — Zona Costosa (Abajo-Derecha)
-                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '13.5px', color: '#1e293b' }}>
+                    BAJA PRIORIDAD (&lt; 100%) — Zona Costosa
+                  </strong>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', letterSpacing: '0.3px' }}>
+                    NO TOMAR ACCIÓN
+                  </span>
+                </div>
                 <p
                   style={{
                     fontSize: '12px',
                     color: 'var(--text-secondary)',
-                    margin: 0,
+                    margin: '2px 0 0 0',
                   }}
                 >
-                  La inversión supera al beneficio esperado. Revisar conveniencia, postergar o descartar.
+                  La inversión supera al beneficio esperado. Postergar o descartar sin abrir plan de acción.
                 </p>
               </div>
             </div>
@@ -505,10 +525,10 @@ const OpportunitiesHeatmap = ({ opportunities = [] }) => {
             lineHeight: 1.45,
           }}
         >
-          <strong>Enfoque ISO 9001:2026 (6.1.2 vs 6.1.3):</strong> La norma separa la gestión de
-          oportunidades de la de riesgos. En este mapa la polaridad es inversa al mapa de riesgos:
-          las oportunidades de mayor valor se concentran arriba a la izquierda (máximo beneficio con
-          menor inversión).
+          <strong>Regla de corte PAU/04-A2 (ISO 9001:2026 · Cláusula 6.1.3):</strong>{' '}
+          <strong>≥ 150% → SÍ acción prioritaria</strong> · <strong>101%–149% → SÍ según recursos</strong> ·{' '}
+          <strong>100% → Evaluar viabilidad</strong> · <strong>&lt; 100% → NO tomar acción</strong> (postergar/descartar).
+          Polaridad inversa al mapa de riesgos: el mayor valor está arriba a la izquierda.
         </div>
       </div>
     </div>

@@ -186,6 +186,31 @@ export default function Risks() {
     return <span style={{color: '#16a34a', fontWeight: '500'}}>NO REEVALUAR</span>;
   };
 
+  // Regla de corte PAU/04 (Cláusula 6.1.2): PxI >= 10 obliga Plan de Acción
+  const getAccionRequeridaBadge = (p, i) => {
+    const n = (Number(p) || 0) * (Number(i) || 0);
+    if (!n) return null;
+    if (n >= 10) {
+      return (
+        <span style={{ display: 'inline-block', marginTop: '4px', padding: '2px 7px', borderRadius: '999px', fontSize: '9.5px', fontWeight: 800, backgroundColor: '#dc2626', color: '#ffffff', letterSpacing: '0.2px' }}>
+          TOMAR ACCIÓN
+        </span>
+      );
+    }
+    if (n >= 6) {
+      return (
+        <span style={{ display: 'inline-block', marginTop: '4px', padding: '2px 7px', borderRadius: '999px', fontSize: '9.5px', fontWeight: 700, backgroundColor: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
+          CONTROLAR
+        </span>
+      );
+    }
+    return (
+      <span style={{ display: 'inline-block', marginTop: '4px', padding: '2px 7px', borderRadius: '999px', fontSize: '9.5px', fontWeight: 700, backgroundColor: '#dcfce7', color: '#166534' }}>
+        NO REQUIERE ACCIÓN
+      </span>
+    );
+  };
+
   const exportPDF = () => {
     const doc = new jsPDF('landscape', 'mm', 'a3'); // A3 for massive columns
     doc.setFontSize(18);
@@ -501,7 +526,12 @@ export default function Risks() {
                           <div style={{fontSize: '11px', color: '#475569'}}><strong>Sector:</strong> {r.sector}</div>
                           {r.concesion && <div style={{fontSize: '11px', color: '#64748b'}}><strong>Concesión:</strong> {r.concesion}</div>}
                         </td>
-                        <td style={{textAlign:'center'}}>{getNivelBadge(r.probabilidad, r.impacto)}</td>
+                        <td style={{textAlign:'center'}}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                            {getNivelBadge(r.probabilidad, r.impacto)}
+                            {getAccionRequeridaBadge(r.probabilidad, r.impacto)}
+                          </div>
+                        </td>
                         <td>
                           <div style={{fontSize: '12px', color: '#475569', fontWeight: 'bold', marginBottom: '4px'}}>{r.decision}</div>
                           <div style={{maxWidth: '150px', fontSize: '12px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}} title={r.planAccion}>{r.planAccion}</div>
@@ -634,8 +664,11 @@ export default function Risks() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-end' }}>
                   <div style={{ padding: '12px 16px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', width: '100%' }}>
-                    <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Riesgo Inherente (PxI)</span>
-                    {getNivelBadge(selectedRisk?.probabilidad || 0, selectedRisk?.impacto || 0)}
+                    <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Riesgo Inherente (PxI) · Corte PAU/04 (≥ 10 obliga acción)</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      {getNivelBadge(selectedRisk?.probabilidad || 0, selectedRisk?.impacto || 0)}
+                      {getAccionRequeridaBadge(selectedRisk?.probabilidad || 0, selectedRisk?.impacto || 0)}
+                    </div>
                   </div>
                 </div>
 
@@ -781,7 +814,10 @@ export default function Risks() {
               <DetailSeccion titulo="Evaluación del Riesgo Inherente">
                 <DetailCampo label="Probabilidad" valor={PROBABILIDAD_OPCIONES.find(o => o.value === selectedRisk.probabilidad)?.label || selectedRisk.probabilidad} />
                 <DetailCampo label="Impacto" valor={IMPACTO_OPCIONES.find(o => o.value === selectedRisk.impacto)?.label || selectedRisk.impacto} />
-                <div style={{ gridColumn: '1 / -1' }}>{getNivelBadge(selectedRisk.probabilidad, selectedRisk.impacto)}</div>
+                <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  {getNivelBadge(selectedRisk.probabilidad, selectedRisk.impacto)}
+                  {getAccionRequeridaBadge(selectedRisk.probabilidad, selectedRisk.impacto)}
+                </div>
               </DetailSeccion>
 
               <DetailSeccion titulo="Decisión y Acciones de Control">
