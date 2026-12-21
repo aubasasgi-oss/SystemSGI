@@ -7,6 +7,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
 import { getConcesionForPeaje } from '../lib/sectoresAubasa';
+import OpportunitiesHeatmap from './OpportunitiesHeatmap';
 
 const NIVEL_INVERSION_OPCIONES = [
   { value: 1, label: '1 - Muy Bajo (Sin costo / recursos mínimos)' },
@@ -1109,6 +1110,8 @@ export default function OpportunitiesMatrix({
           </tbody>
         </table>
       </div>
+
+      <OpportunitiesHeatmap opportunities={filteredOpps} />
     </>
   );
 }

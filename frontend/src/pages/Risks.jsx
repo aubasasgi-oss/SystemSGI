@@ -5,6 +5,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { listarRiesgos, guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
 import { matchesUserSector } from '../lib/sectoresAubasa';
+import RiskHeatmap from '../components/RiskHeatmap';
 
 const SECTORES = [
   "Todos", "Gerencia de Operaciones", "Gerencia Comercial", "Asistencia Vial",
@@ -551,6 +552,13 @@ export default function Risks() {
                   </tbody>
                 </table>
               </div>
+
+              <RiskHeatmap
+                risks={filteredRisks}
+                title="Mapa de Calor de Riesgos Operativos"
+                subtitle="Cláusula 6.1.2 · ISO 9001:2026 — Filtrado según sector y año activos"
+                showModeToggle={true}
+              />
             </>
           )}
 

@@ -11,6 +11,7 @@ import {
   unificarPartesInteresadasConRiesgos 
 } from '../lib/partesInteresadasData';
 import { getNivelBadge, nivelTexto } from '../lib/partesContexto';
+import RiskHeatmap from '../components/RiskHeatmap';
 
 export default function PartesInteresadas() {
   const { userRole, checkPermission } = useAuth();
@@ -715,6 +716,15 @@ export default function PartesInteresadas() {
           })}
         </div>
       )}
+
+      {/* MAPA DE CALOR DINÁMICO DE PARTES INTERESADAS Y RIESGOS */}
+      <div className="no-print">
+        <RiskHeatmap
+          risks={filasFiltradas}
+          title="Mapa de Calor — Partes Interesadas y Riesgos"
+          subtitle="Cláusula 4.2 · Distribución PxI de los riesgos vinculados a las partes interesadas visibles"
+        />
+      </div>
 
       {/* VERSIÓN IMPRIMIBLE OFICIAL DE AUDITORÍA (ONLY-PRINT) */}
       <div className="only-print" style={{ display: 'none', backgroundColor: '#ffffff', padding: 20 }}>

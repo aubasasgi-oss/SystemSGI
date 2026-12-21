@@ -1,22 +1,45 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, AlertTriangle, AlertOctagon, Info } from 'lucide-react';
 
-const RiskHeatmap = ({ risks }) => {
+const RiskHeatmap = ({
+  risks = [],
+  title = 'Mapa de Calor (Dinámico)',
+  subtitle = null,
+  showModeToggle = false,
+}) => {
+  const [mode, setMode] = useState('inherente'); // 'inherente' | 'residual'
+
   // Matriz de conteo 5x5
   const matrixCount = {
     5: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     4: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     3: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     2: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-    1: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+    1: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
   };
 
-  // Llenamos el conteo
-  risks.forEach(r => {
-    const prob = parseInt(r.probabilidad) || 0;
-    const imp = parseInt(r.impacto) || 0;
+  let totalMapeados = 0;
+  const bandCounts = { muyAlto: 0, alto: 0, medio: 0, bajo: 0 };
+
+  // Llenamos el conteo según el modo activo
+  risks.forEach((r) => {
+    const prob =
+      mode === 'residual'
+        ? parseInt(r.probabilidadResidual) || 0
+        : parseInt(r.probabilidad) || 0;
+    const imp =
+      mode === 'residual'
+        ? parseInt(r.impactoResidual) || 0
+        : parseInt(r.impacto) || 0;
+
     if (matrixCount[imp] && matrixCount[imp][prob] !== undefined) {
       matrixCount[imp][prob]++;
+      totalMapeados++;
+      const nivel = prob * imp;
+      if (nivel >= 15) bandCounts.muyAlto++;
+      else if (nivel >= 10) bandCounts.alto++;
+      else if (nivel >= 6) bandCounts.medio++;
+      else bandCounts.bajo++;
     }
   });
 
@@ -24,49 +47,166 @@ const RiskHeatmap = ({ risks }) => {
     const nivel = prob * imp;
     if (nivel >= 15) return '#ef4444'; // Muy Alto (Rojo)
     if (nivel >= 10) return '#f97316'; // Alto (Naranja)
-    if (nivel >= 6) return '#eab308';  // Medio (Amarillo)
+    if (nivel >= 6) return '#eab308'; // Medio (Amarillo)
     return '#8dc63f'; // Bajo (Verde AUBASA)
   };
 
   const getLabelY = (imp) => {
-    const labels = { 5: 'Extremo', 4: 'Mayor', 3: 'Moderado', 2: 'Menor', 1: 'Insignificante' };
+    const labels = {
+      5: 'Extremo',
+      4: 'Mayor',
+      3: 'Moderado',
+      2: 'Menor',
+      1: 'Insignificante',
+    };
     return labels[imp];
   };
 
   const getLabelX = (prob) => {
-    const labels = { 1: 'Improbable', 2: 'Muy Poco Prob.', 3: 'Poco Probable', 4: 'Probable', 5: 'Muy Probable' };
+    const labels = {
+      1: 'Improbable',
+      2: 'Muy Poco Prob.',
+      3: 'Poco Probable',
+      4: 'Probable',
+      5: 'Muy Probable',
+    };
     return labels[prob];
   };
 
   return (
-    <div className="glass animate-fade-in" style={{ padding: '24px', marginTop: '24px', display: 'flex', gap: '32px' }}>
-      
+    <div
+      className="glass animate-fade-in"
+      style={{
+        padding: '24px',
+        marginTop: '24px',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: '32px',
+        alignItems: 'center',
+      }}
+    >
       {/* MAPA DE CALOR */}
       <div style={{ flex: '0 0 auto' }}>
-        <h3 style={{ fontSize: '16px', color: 'var(--accent-color)', marginBottom: '16px' }}>Mapa de Calor (Dinámico)</h3>
-        
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            marginBottom: subtitle ? '4px' : '14px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '16px',
+              color: 'var(--accent-color)',
+              margin: 0,
+            }}
+          >
+            {title}
+          </h3>
+          {showModeToggle && (
+            <div
+              style={{
+                display: 'inline-flex',
+                backgroundColor: '#f1f5f9',
+                borderRadius: '8px',
+                padding: '3px',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setMode('inherente')}
+                style={{
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  backgroundColor: mode === 'inherente' ? '#0284c7' : 'transparent',
+                  color: mode === 'inherente' ? '#ffffff' : '#64748b',
+                  transition: 'all 0.2s',
+                }}
+              >
+                Inherente
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('residual')}
+                style={{
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  backgroundColor: mode === 'residual' ? '#0284c7' : 'transparent',
+                  color: mode === 'residual' ? '#ffffff' : '#64748b',
+                  transition: 'all 0.2s',
+                }}
+              >
+                Residual
+              </button>
+            </div>
+          )}
+        </div>
+
+        {subtitle && (
+          <p
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-secondary)',
+              margin: '0 0 14px 0',
+            }}
+          >
+            {subtitle}
+          </p>
+        )}
+
         <div style={{ display: 'flex' }}>
           {/* Eje Y: Impacto (Textos) */}
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-around', paddingRight: '8px', color: 'var(--text-secondary)', fontSize: '10px', textAlign: 'right', width: '80px' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-around',
+              paddingRight: '8px',
+              color: 'var(--text-secondary)',
+              fontSize: '10px',
+              textAlign: 'right',
+              width: '86px',
+            }}
+          >
             <span>Extremo (5)</span>
             <span>Mayor (4)</span>
             <span>Moderado (3)</span>
             <span>Menor (2)</span>
             <span>Insignificante (1)</span>
           </div>
-          
+
           <div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '4px', width: '250px', height: '250px' }}>
-              {[5, 4, 3, 2, 1].map(imp => (
-                [1, 2, 3, 4, 5].map(prob => {
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(5, 1fr)',
+                gap: '4px',
+                width: '250px',
+                height: '250px',
+              }}
+            >
+              {[5, 4, 3, 2, 1].map((imp) =>
+                [1, 2, 3, 4, 5].map((prob) => {
                   const count = matrixCount[imp][prob];
                   const hasItems = count > 0;
                   return (
-                    <div 
+                    <div
                       key={`${prob}-${imp}`}
                       style={{
                         backgroundColor: getCellColor(prob, imp),
-                        opacity: hasItems ? 1 : 0.4,
+                        opacity: hasItems ? 1 : 0.38,
                         borderRadius: '4px',
                         display: 'flex',
                         alignItems: 'center',
@@ -74,76 +214,326 @@ const RiskHeatmap = ({ risks }) => {
                         color: hasItems ? 'white' : 'transparent',
                         fontWeight: 'bold',
                         fontSize: '18px',
-                        boxShadow: hasItems ? '0 2px 4px rgba(0,0,0,0.2)' : 'none',
-                        transition: 'all 0.3s'
+                        boxShadow: hasItems
+                          ? '0 2px 4px rgba(0,0,0,0.22)'
+                          : 'none',
+                        transition: 'all 0.25s',
                       }}
-                      title={`Prob: ${getLabelX(prob)}, Imp: ${getLabelY(imp)} | Riesgos: ${count}`}
+                      title={`Prob: ${getLabelX(prob)} (${prob}), Imp: ${getLabelY(imp)} (${imp}) | PxI: ${prob * imp} | Riesgos: ${count}`}
                     >
                       {count > 0 ? count : ''}
                     </div>
-                  )
+                  );
                 })
-              ))}
+              )}
             </div>
             {/* Eje X: Probabilidad */}
-            <div style={{ display: 'flex', justifyContent: 'space-around', paddingTop: '8px', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 'bold' }}>
-              <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-around',
+                paddingTop: '8px',
+                color: 'var(--text-secondary)',
+                fontSize: '12px',
+                fontWeight: 'bold',
+              }}
+            >
+              <span>1</span>
+              <span>2</span>
+              <span>3</span>
+              <span>4</span>
+              <span>5</span>
             </div>
           </div>
         </div>
-        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '8px', textAlign: 'center', marginLeft: '80px' }}>
+        <div
+          style={{
+            fontSize: '11px',
+            color: 'var(--text-secondary)',
+            marginTop: '8px',
+            textAlign: 'center',
+            marginLeft: '86px',
+          }}
+        >
           X: Probabilidad | Y: Impacto
+          {showModeToggle && (
+            <span style={{ display: 'block', marginTop: '2px', color: '#475569' }}>
+              Mostrando {totalMapeados} de {risks.length} con evaluación {mode}
+            </span>
+          )}
         </div>
       </div>
 
       {/* LEYENDA Y ACCIONES */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-        <h3 style={{ fontSize: '16px', color: 'var(--accent-color)', marginBottom: '16px' }}>Criterios de Evaluación y Acción</h3>
+      <div
+        style={{
+          flex: '1 1 300px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '14px',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '16px',
+              color: 'var(--accent-color)',
+              margin: 0,
+            }}
+          >
+            Criterios de Evaluación y Acción
+          </h3>
+          <span
+            style={{
+              fontSize: '12px',
+              fontWeight: 700,
+              color: '#475569',
+              backgroundColor: '#f1f5f9',
+              padding: '4px 10px',
+              borderRadius: '999px',
+            }}
+          >
+            Total en mapa: {totalMapeados}
+          </span>
+        </div>
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#f1f5f9', padding: '10px', borderRadius: '8px' }}>
-            <div style={{ background: '#ef4444', minWidth: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-              <AlertOctagon size={20} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              background: '#f1f5f9',
+              padding: '10px 12px',
+              borderRadius: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
+                style={{
+                  background: '#ef4444',
+                  minWidth: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'white',
+                }}
+              >
+                <AlertOctagon size={20} />
+              </div>
+              <div>
+                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                  Riesgo MUY ALTO / Inaceptable (15 - 25)
+                </strong>
+                <p
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--text-secondary)',
+                    margin: 0,
+                  }}
+                >
+                  Requiere acción inmediata y prioritaria. Monitoreo MENSUAL.
+                </p>
+              </div>
             </div>
-            <div>
-              <strong style={{ fontSize: '14px', color: '#1e293b' }}>Riesgo MUY ALTO / Inaceptable (15 - 25)</strong>
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: 0 }}>Requiere acción inmediata y prioritaria. Monitoreo MENSUAL.</p>
-            </div>
+            <span
+              style={{
+                fontWeight: 800,
+                fontSize: '13px',
+                color: '#dc2626',
+                backgroundColor: '#fee2e2',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                minWidth: '32px',
+                textAlign: 'center',
+              }}
+            >
+              {bandCounts.muyAlto}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#f1f5f9', padding: '10px', borderRadius: '8px' }}>
-            <div style={{ background: '#f97316', minWidth: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-              <AlertTriangle size={20} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              background: '#f1f5f9',
+              padding: '10px 12px',
+              borderRadius: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
+                style={{
+                  background: '#f97316',
+                  minWidth: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'white',
+                }}
+              >
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                  Riesgo ALTO (10 - 14)
+                </strong>
+                <p
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--text-secondary)',
+                    margin: 0,
+                  }}
+                >
+                  Implementar medidas de mitigación adicionales. Monitoreo CUATRIMESTRAL.
+                </p>
+              </div>
             </div>
-            <div>
-              <strong style={{ fontSize: '14px', color: '#1e293b' }}>Riesgo ALTO (10 - 14)</strong>
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: 0 }}>Implementar medidas de mitigación adicionales. Monitoreo CUATRIMESTRAL.</p>
-            </div>
+            <span
+              style={{
+                fontWeight: 800,
+                fontSize: '13px',
+                color: '#c2410c',
+                backgroundColor: '#ffedd5',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                minWidth: '32px',
+                textAlign: 'center',
+              }}
+            >
+              {bandCounts.alto}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#f1f5f9', padding: '10px', borderRadius: '8px' }}>
-            <div style={{ background: '#eab308', minWidth: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-              <AlertCircle size={20} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              background: '#f1f5f9',
+              padding: '10px 12px',
+              borderRadius: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
+                style={{
+                  background: '#eab308',
+                  minWidth: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'white',
+                }}
+              >
+                <AlertCircle size={20} />
+              </div>
+              <div>
+                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                  Riesgo MEDIO (6 - 9)
+                </strong>
+                <p
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--text-secondary)',
+                    margin: 0,
+                  }}
+                >
+                  Tolerable con controles. Registrar acciones preventivas.
+                </p>
+              </div>
             </div>
-            <div>
-              <strong style={{ fontSize: '14px', color: '#1e293b' }}>Riesgo MEDIO (6 - 9)</strong>
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: 0 }}>Tolerable con controles. Registrar acciones preventivas.</p>
-            </div>
+            <span
+              style={{
+                fontWeight: 800,
+                fontSize: '13px',
+                color: '#a16207',
+                backgroundColor: '#fef9c3',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                minWidth: '32px',
+                textAlign: 'center',
+              }}
+            >
+              {bandCounts.medio}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#f1f5f9', padding: '10px', borderRadius: '8px' }}>
-            <div style={{ background: '#8dc63f', minWidth: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-              <Info size={20} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              background: '#f1f5f9',
+              padding: '10px 12px',
+              borderRadius: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
+                style={{
+                  background: '#8dc63f',
+                  minWidth: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'white',
+                }}
+              >
+                <Info size={20} />
+              </div>
+              <div>
+                <strong style={{ fontSize: '14px', color: '#1e293b' }}>
+                  Riesgo BAJO / Aceptable (1 - 5)
+                </strong>
+                <p
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--text-secondary)',
+                    margin: 0,
+                  }}
+                >
+                  Los controles existentes son suficientes. Revisión ANUAL.
+                </p>
+              </div>
             </div>
-            <div>
-              <strong style={{ fontSize: '14px', color: '#1e293b' }}>Riesgo BAJO / Aceptable (1 - 5)</strong>
-              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: 0 }}>Los controles existentes son suficientes. Revisión ANUAL.</p>
-            </div>
+            <span
+              style={{
+                fontWeight: 800,
+                fontSize: '13px',
+                color: '#3f6212',
+                backgroundColor: '#ecfccb',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                minWidth: '32px',
+                textAlign: 'center',
+              }}
+            >
+              {bandCounts.bajo}
+            </span>
           </div>
-
         </div>
       </div>
-
     </div>
   );
 };
