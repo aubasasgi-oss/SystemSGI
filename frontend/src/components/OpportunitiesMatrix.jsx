@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Search, Edit2, Lock, Plus, Download, Trash2, Lightbulb,
-  TrendingUp, AlertTriangle, CheckCircle2, HelpCircle, Link2
+  TrendingUp, AlertTriangle, CheckCircle2, HelpCircle, Link2, Eye, Maximize2, Minimize2
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -176,6 +176,7 @@ export default function OpportunitiesMatrix({
   onReload,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [expandText, setExpandText] = useState(false);
   const [filterPeaje, setFilterPeaje] = useState('Todos');
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'form' | 'detail'
 
@@ -1048,59 +1049,76 @@ export default function OpportunitiesMatrix({
       )}
 
       {/* TABLA PAU/04-A2 */}
-      <div className="glass table-container animate-fade-in delay-1" style={{ overflowX: 'auto' }}>
-        <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative', width: '280px' }}>
-            <Search size={18} style={{ position: 'absolute', top: '10px', left: '12px', color: 'var(--text-secondary)' }} />
-            <input
-              type="text"
-              placeholder="Buscar oportunidad, área o impacto..."
-              className="form-control"
-              style={{ paddingLeft: '36px' }}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
+      <div className="glass table-container animate-fade-in delay-1">
+        <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '12px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', width: '260px' }}>
+              <Search size={18} style={{ position: 'absolute', top: '10px', left: '12px', color: 'var(--text-secondary)' }} />
+              <input
+                type="text"
+                placeholder="Buscar oportunidad, área o impacto..."
+                className="form-control"
+                style={{ paddingLeft: '36px' }}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <select className="form-control" value={filterYear} onChange={(e) => setFilterYear(Number(e.target.value))} style={{ width: '120px' }}>
+                <option value={2025}>Año 2025</option>
+                <option value={2026}>Año 2026</option>
+                <option value={2027}>Año 2027</option>
+              </select>
+              <select
+                className="form-control"
+                value={isSGI ? filterSector : (userSector || '')}
+                onChange={(e) => setFilterSector(e.target.value)}
+                disabled={!isSGI}
+              >
+                {isSGI && <option value="Todos">Todos los Sectores</option>}
+                {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
+                {isSGI && sectores.filter((s) => s !== 'Todos').map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <select
+                className="form-control"
+                value={filterPeaje}
+                onChange={(e) => setFilterPeaje(e.target.value)}
+                title="Filtrar por Peaje / Base Operativa"
+              >
+                {(!isSGI && userPeaje) ? (
+                  <>
+                    <option value="Todos">{userPeaje} + Generales ({opportunities.length})</option>
+                    <option value={userPeaje}>Solo Peaje: {userPeaje} ({countForPeaje(userPeaje)})</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="Todos">Todos los Peajes / Bases ({opportunities.length})</option>
+                    <option value="__SIN_PEAJE__">Sin peaje asignado / Generales ({countWithoutPeaje})</option>
+                    {availablePeajesForFilter.map((p) => (
+                      <option key={p.value} value={p.value}>{p.label} ({countForPeaje(p.value)})</option>
+                    ))}
+                  </>
+                )}
+              </select>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <select className="form-control" value={filterYear} onChange={(e) => setFilterYear(Number(e.target.value))} style={{ width: '120px' }}>
-              <option value={2025}>Año 2025</option>
-              <option value={2026}>Año 2026</option>
-              <option value={2027}>Año 2027</option>
-            </select>
-            <select
-              className="form-control"
-              value={isSGI ? filterSector : (userSector || '')}
-              onChange={(e) => setFilterSector(e.target.value)}
-              disabled={!isSGI}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '12px', color: '#64748b' }}>
+              Tocá una fila o <strong>👁️</strong> para ver la ficha completa
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setExpandText(!expandText)}
+              style={{ fontSize: '12px', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: expandText ? '#dcfce7' : '#fff', border: '1px solid #cbd5e1', color: expandText ? '#15803d' : '#334155' }}
             >
-              {isSGI && <option value="Todos">Todos los Sectores</option>}
-              {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
-              {isSGI && sectores.filter((s) => s !== 'Todos').map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select
-              className="form-control"
-              value={filterPeaje}
-              onChange={(e) => setFilterPeaje(e.target.value)}
-              title="Filtrar por Peaje / Base Operativa"
-            >
-              {(!isSGI && userPeaje) ? (
-                <>
-                  <option value="Todos">{userPeaje} + Generales ({opportunities.length})</option>
-                  <option value={userPeaje}>Solo Peaje: {userPeaje} ({countForPeaje(userPeaje)})</option>
-                </>
-              ) : (
-                <>
-                  <option value="Todos">Todos los Peajes / Bases ({opportunities.length})</option>
-                  <option value="__SIN_PEAJE__">Sin peaje asignado / Generales ({countWithoutPeaje})</option>
-                  {availablePeajesForFilter.map((p) => (
-                    <option key={p.value} value={p.value}>{p.label} ({countForPeaje(p.value)})</option>
-                  ))}
-                </>
-              )}
-            </select>
+              {expandText ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              {expandText ? 'Vista compacta' : 'Ver textos completos'}
+            </button>
           </div>
         </div>
 
+        <div style={{ overflow: 'auto', maxHeight: '65vh' }}>
         <table className="data-table" style={{ minWidth: '1550px' }}>
           <thead>
             <tr>
@@ -1154,12 +1172,24 @@ export default function OpportunitiesMatrix({
                     )}
                   </td>
                   <td>
-                    <div style={{ maxWidth: '240px', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }} title={o.oportunidad || o.riesgo}>
+                    <div
+                      style={expandText
+                        ? { maxWidth: '300px', whiteSpace: 'normal', lineHeight: '1.45' }
+                        : { maxWidth: '240px', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }
+                      }
+                      title={o.oportunidad || o.riesgo}
+                    >
                       {o.oportunidad || o.riesgo}
                     </div>
                   </td>
                   <td>
-                    <div style={{ maxWidth: '190px', fontSize: '12px', color: '#475569', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }} title={o.impactoEsperado || o.consecuencias}>
+                    <div
+                      style={expandText
+                        ? { maxWidth: '260px', fontSize: '12px', color: '#475569', whiteSpace: 'normal', lineHeight: '1.45' }
+                        : { maxWidth: '190px', fontSize: '12px', color: '#475569', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }
+                      }
+                      title={o.impactoEsperado || o.consecuencias}
+                    >
                       {o.impactoEsperado || o.consecuencias}
                     </div>
                   </td>
@@ -1222,7 +1252,15 @@ export default function OpportunitiesMatrix({
                       {o.decision || 'Evaluar'}
                     </span>
                   </td>
-                  <td style={{ textAlign: 'right', position: 'sticky', right: 0, backgroundColor: 'white' }} onClick={(e) => e.stopPropagation()}>
+                  <td style={{ textAlign: 'right', position: 'sticky', right: 0, backgroundColor: 'white', boxShadow: '-4px 0 6px -4px rgba(15,23,42,0.12)', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                    <button
+                      className="btn btn-icon"
+                      onClick={() => { setSelectedOpp(o); setViewMode('detail'); }}
+                      title="Ver ficha completa de la oportunidad"
+                      style={{ color: '#0284c7' }}
+                    >
+                      <Eye size={16} />
+                    </button>
                     {canEdit(o.sector, o.concesion, o.peaje || o.sitio) ? (
                       <>
                         <button className="btn btn-icon" onClick={() => abrirEdicion(o)} title="Editar oportunidad">
@@ -1275,6 +1313,7 @@ export default function OpportunitiesMatrix({
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
       <OpportunitiesHeatmap opportunities={filteredOpps} />

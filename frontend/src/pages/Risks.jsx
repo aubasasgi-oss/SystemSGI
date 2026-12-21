@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Download, CheckSquare, Printer, Trash2 } from 'lucide-react';
+import { Search, Edit2, Lock, Plus, CheckCircle, AlertTriangle, AlertOctagon, Download, CheckSquare, Printer, Trash2, Eye, Maximize2, Minimize2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { listarRiesgos, guardarRiesgo, eliminarRiesgo } from '../lib/risksApi';
@@ -60,6 +60,7 @@ export default function Risks() {
   const [risks, setRisks] = useState([]);
   const [loadingRisks, setLoadingRisks] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [expandText, setExpandText] = useState(false);
   const [viewMode, setViewMode] = useState('table');
   const [selectedRisk, setSelectedRisk] = useState(null);
   const [filterYear, setFilterYear] = useState(2026);
@@ -518,74 +519,91 @@ export default function Risks() {
                 </div>
               )}
             
-              <div className="glass table-container animate-fade-in delay-1" style={{overflowX: 'auto'}}>
-                <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ position: 'relative', width: '250px' }}>
-                    <Search size={18} style={{ position: 'absolute', top: '10px', left: '12px', color: 'var(--text-secondary)' }} />
-                    <input 
-                      type="text" 
-                      placeholder="Buscar riesgo, proceso o peaje..." 
-                      className="form-control" 
-                      style={{ paddingLeft: '36px' }}
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                    />
+              <div className="glass table-container animate-fade-in delay-1">
+                <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '12px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ position: 'relative', width: '250px' }}>
+                      <Search size={18} style={{ position: 'absolute', top: '10px', left: '12px', color: 'var(--text-secondary)' }} />
+                      <input 
+                        type="text" 
+                        placeholder="Buscar riesgo, proceso o peaje..." 
+                        className="form-control" 
+                        style={{ paddingLeft: '36px' }}
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <select className="form-control" value={filterYear} onChange={e => setFilterYear(Number(e.target.value))} style={{ width: '120px' }}>
+                        <option value={2025}>Año 2025</option>
+                        <option value={2026}>Año 2026</option>
+                        <option value={2027}>Año 2027</option>
+                      </select>
+                      <select 
+                        className="form-control" 
+                        value={filterSector} 
+                        onChange={e => setFilterSector(e.target.value)}
+                        disabled={!isSGI}
+                      >
+                        {isSGI && <option value="Todos">Todos los Sectores</option>}
+                        {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
+                        {isSGI && SECTORES.filter(s => s !== "Todos").map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                      <select
+                        className="form-control"
+                        value={filterPeaje}
+                        onChange={e => setFilterPeaje(e.target.value)}
+                        title="Filtrar por Peaje / Base Operativa"
+                      >
+                        {(!isSGI && userPeaje) ? (
+                          <>
+                            <option value="Todos">{userPeaje} + Generales ({risksInCurrentScope.length})</option>
+                            <option value={userPeaje}>Solo Peaje: {userPeaje} ({countForPeaje(userPeaje)})</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="Todos">Todos los Peajes / Bases ({risksInCurrentScope.length})</option>
+                            <option value="__SIN_PEAJE__">Sin peaje asignado / Generales ({countWithoutPeaje})</option>
+                            {availablePeajesForFilter.map(p => (
+                              <option key={p.value} value={p.value}>{p.label} ({countForPeaje(p.value)})</option>
+                            ))}
+                          </>
+                        )}
+                      </select>
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <select className="form-control" value={filterYear} onChange={e => setFilterYear(Number(e.target.value))} style={{ width: '120px' }}>
-                      <option value={2025}>Año 2025</option>
-                      <option value={2026}>Año 2026</option>
-                      <option value={2027}>Año 2027</option>
-                    </select>
-                    <select 
-                      className="form-control" 
-                      value={filterSector} 
-                      onChange={e => setFilterSector(e.target.value)}
-                      disabled={!isSGI}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '12px', color: '#64748b' }}>
+                      Tocá una fila o el ícono <strong>👁️</strong> para ver la ficha completa
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setExpandText(!expandText)}
+                      style={{ fontSize: '12px', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: expandText ? '#e0f2fe' : '#fff', border: '1px solid #cbd5e1', color: expandText ? '#0369a1' : '#334155' }}
                     >
-                      {isSGI && <option value="Todos">Todos los Sectores</option>}
-                      {!isSGI && <option value={userSector}>{userSectorDisplay || userSector}</option>}
-                      {isSGI && SECTORES.filter(s => s !== "Todos").map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                    <select
-                      className="form-control"
-                      value={filterPeaje}
-                      onChange={e => setFilterPeaje(e.target.value)}
-                      title="Filtrar por Peaje / Base Operativa"
-                    >
-                      {(!isSGI && userPeaje) ? (
-                        <>
-                          <option value="Todos">{userPeaje} + Generales ({risksInCurrentScope.length})</option>
-                          <option value={userPeaje}>Solo Peaje: {userPeaje} ({countForPeaje(userPeaje)})</option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="Todos">Todos los Peajes / Bases ({risksInCurrentScope.length})</option>
-                          <option value="__SIN_PEAJE__">Sin peaje asignado / Generales ({countWithoutPeaje})</option>
-                          {availablePeajesForFilter.map(p => (
-                            <option key={p.value} value={p.value}>{p.label} ({countForPeaje(p.value)})</option>
-                          ))}
-                        </>
-                      )}
-                    </select>
+                      {expandText ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                      {expandText ? 'Vista compacta' : 'Ver textos completos'}
+                    </button>
                   </div>
                 </div>
                 
+                <div style={{ overflow: 'auto', maxHeight: '65vh' }}>
                 <table className="data-table" style={{minWidth: '1500px'}}>
-                  <thead>
+                  <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
                     <tr>
-                      <th style={{width: '60px'}}>ID</th>
-                      <th style={{textAlign:'center', width: '90px'}}>Tipo</th>
-                      <th style={{width: '180px'}}>Riesgo</th>
-                      <th style={{width: '180px'}}>Causas / Consecuencias</th>
-                      <th style={{width: '160px'}}>Proceso / Sector / Peaje</th>
-                      <th style={{textAlign:'center', width: '90px'}}>Inherente</th>
-                      <th style={{width: '150px'}}>Decisión / Plan de Acción</th>
-                      <th style={{textAlign:'center', width: '90px'}}>Residual</th>
-                      <th style={{textAlign:'center', width: '100px'}}>Reevaluar?</th>
-                      <th style={{textAlign:'center', width: '80px'}}>¿Ocurrió?</th>
-                      <th style={{width: '100px'}}>Eficacia</th>
-                      <th style={{textAlign:'right', width: '80px', position: 'sticky', right: 0, backgroundColor: 'white'}}>Acciones</th>
+                      <th style={{width: '60px', backgroundColor: '#f8fafc'}}>ID</th>
+                      <th style={{textAlign:'center', width: '90px', backgroundColor: '#f8fafc'}}>Tipo</th>
+                      <th style={{width: expandText ? '260px' : '180px', backgroundColor: '#f8fafc'}}>Riesgo</th>
+                      <th style={{width: expandText ? '300px' : '180px', backgroundColor: '#f8fafc'}}>Causas / Consecuencias</th>
+                      <th style={{width: '160px', backgroundColor: '#f8fafc'}}>Proceso / Sector / Peaje</th>
+                      <th style={{textAlign:'center', width: '110px', backgroundColor: '#f8fafc'}}>Inherente</th>
+                      <th style={{width: expandText ? '260px' : '160px', backgroundColor: '#f8fafc'}}>Decisión / Plan de Acción</th>
+                      <th style={{textAlign:'center', width: '90px', backgroundColor: '#f8fafc'}}>Residual</th>
+                      <th style={{textAlign:'center', width: '100px', backgroundColor: '#f8fafc'}}>Reevaluar?</th>
+                      <th style={{textAlign:'center', width: '80px', backgroundColor: '#f8fafc'}}>¿Ocurrió?</th>
+                      <th style={{width: '100px', backgroundColor: '#f8fafc'}}>Eficacia</th>
+                      <th style={{textAlign:'right', width: '115px', position: 'sticky', right: 0, zIndex: 3, backgroundColor: '#f8fafc', boxShadow: '-4px 0 6px -4px rgba(15,23,42,0.12)'}}>Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -595,13 +613,39 @@ export default function Risks() {
                         <td style={{textAlign:'center'}}>
                           {r.tipo === 'Oportunidad' ? <span className="badge" style={{backgroundColor: '#f0fdf4', color: '#16a34a'}}>Oportunidad</span> : <span className="badge" style={{backgroundColor: '#eff6ff', color: '#1d4ed8'}}>Riesgo</span>}
                         </td>
-                        <td><span style={{maxWidth: '180px', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis'}} title={r.riesgo}>{r.riesgo}</span></td>
                         <td>
-                          <div style={{fontSize: '12px', color: '#475569', marginBottom: '4px', maxWidth: '180px', WebkitLineClamp: 2, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis'}} title={r.causas}><strong>Causas:</strong> {r.causas}</div>
-                          <div style={{fontSize: '12px', color: '#64748b', maxWidth: '180px', WebkitLineClamp: 2, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis'}} title={r.consecuencias}><strong>Consec:</strong> {r.consecuencias}</div>
+                          <span
+                            style={expandText
+                              ? { display: 'block', whiteSpace: 'normal', lineHeight: '1.45', maxWidth: '260px' }
+                              : { maxWidth: '180px', WebkitLineClamp: 3, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }
+                            }
+                            title={r.riesgo}
+                          >
+                            {r.riesgo}
+                          </span>
                         </td>
                         <td>
-                          <div style={{fontSize: '12px', marginBottom: '4px', maxWidth: '160px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}} title={r.proceso}>{r.proceso}</div>
+                          <div
+                            style={expandText
+                              ? { fontSize: '12px', color: '#475569', marginBottom: '6px', whiteSpace: 'normal', lineHeight: '1.4', maxWidth: '300px' }
+                              : { fontSize: '12px', color: '#475569', marginBottom: '4px', maxWidth: '180px', WebkitLineClamp: 2, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }
+                            }
+                            title={r.causas}
+                          >
+                            <strong>Causas:</strong> {r.causas}
+                          </div>
+                          <div
+                            style={expandText
+                              ? { fontSize: '12px', color: '#64748b', whiteSpace: 'normal', lineHeight: '1.4', maxWidth: '300px' }
+                              : { fontSize: '12px', color: '#64748b', maxWidth: '180px', WebkitLineClamp: 2, display: '-webkit-box', WebkitBoxOrient: 'vertical', whiteSpace: 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }
+                            }
+                            title={r.consecuencias}
+                          >
+                            <strong>Consec:</strong> {r.consecuencias}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{fontSize: '12px', marginBottom: '4px', maxWidth: '160px', overflow: 'hidden', whiteSpace: expandText ? 'normal' : 'nowrap', textOverflow: 'ellipsis'}} title={r.proceso}>{r.proceso}</div>
                           <div style={{fontSize: '11px', color: '#475569'}}><strong>Sector:</strong> {r.sector}</div>
                           {r.concesion && <div style={{fontSize: '11px', color: '#64748b'}}><strong>Concesión:</strong> {r.concesion}</div>}
                           {(r.peaje || r.sitio) && (
@@ -620,7 +664,15 @@ export default function Risks() {
                         </td>
                         <td>
                           <div style={{fontSize: '12px', color: '#475569', fontWeight: 'bold', marginBottom: '4px'}}>{r.decision}</div>
-                          <div style={{maxWidth: '150px', fontSize: '12px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}} title={r.planAccion}>{r.planAccion}</div>
+                          <div
+                            style={expandText
+                              ? { maxWidth: '260px', fontSize: '12px', whiteSpace: 'normal', lineHeight: '1.4' }
+                              : { maxWidth: '160px', fontSize: '12px', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }
+                            }
+                            title={r.planAccion}
+                          >
+                            {r.planAccion}
+                          </div>
                         </td>
                         <td style={{textAlign:'center'}}>{getNivelBadge(r.probabilidadResidual, r.impactoResidual)}</td>
                         <td style={{textAlign:'center'}}>{getReevaluarText(r.probabilidadResidual, r.impactoResidual)}</td>
@@ -631,10 +683,18 @@ export default function Risks() {
                           {r.eficacia === 'Eficaz' ? <span style={{display: 'flex', alignItems: 'center', gap: '4px', color: '#16a34a'}}><CheckCircle size={14}/> Eficaz</span> : 
                            r.eficacia ? <span style={{display: 'flex', alignItems: 'center', gap: '4px', color: '#eab308'}}><AlertTriangle size={14}/> {r.eficacia}</span> : '-'}
                         </td>
-                        <td style={{textAlign:'right', position: 'sticky', right: 0, backgroundColor: 'white'}} onClick={e => e.stopPropagation()}>
+                        <td style={{textAlign:'right', position: 'sticky', right: 0, backgroundColor: 'white', boxShadow: '-4px 0 6px -4px rgba(15,23,42,0.12)', whiteSpace: 'nowrap'}} onClick={e => e.stopPropagation()}>
+                          <button
+                            className="btn btn-icon"
+                            onClick={() => { setSelectedRisk(r); setViewMode('detail'); }}
+                            title="Ver ficha completa del riesgo"
+                            style={{ color: '#0284c7' }}
+                          >
+                            <Eye size={16} />
+                          </button>
                           {canEdit(r.sector, r.concesion, r.peaje || r.sitio) ? (
                             <>
-                              <button className="btn btn-icon" onClick={() => { setSelectedRisk(r); setViewMode('form'); }}>
+                              <button className="btn btn-icon" onClick={() => { setSelectedRisk(r); setViewMode('form'); }} title="Editar riesgo">
                                 <Edit2 size={16} />
                               </button>
                               {isSGI && (
@@ -683,6 +743,7 @@ export default function Risks() {
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
 
               <RiskHeatmap
