@@ -804,9 +804,7 @@ const Dashboard = () => {
              </div>
            ) : (
              <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroConcesion} onChange={(e) => setComercialFiltroConcesion(e.target.value)}>
-               <option value="Todas">Concesión: Todas</option>
-               <option value="BALP">Concesión: BALP</option>
-               <option value="SVIA">Concesión: SVIA</option>
+               <option value="Todas">Concesión: BALP/SVIA</option>
              </select>
            )}
            <select className="form-control" style={{ width: '200px', margin: 0, backgroundColor: 'rgba(255,255,255,0.9)' }} value={comercialFiltroAnio} onChange={(e) => setComercialFiltroAnio(e.target.value)}>
