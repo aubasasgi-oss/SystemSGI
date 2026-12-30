@@ -1051,7 +1051,7 @@ const Dashboard = () => {
                        </span>
                      </div>
                    </div>
-                   <p style={{ marginTop: '10px', fontSize: '18px', fontWeight: 'bold', color: '#0f2d6e' }}>2024</p>
+                   <p style={{ marginTop: '10px', fontSize: '18px', fontWeight: 'bold', color: '#0f2d6e' }}>{comercialFiltroAnio}</p>
                  </div>
                </div>
 
@@ -1059,7 +1059,7 @@ const Dashboard = () => {
                  {renderHeader('Cantidad de tránsito con TelePASE vs. Tránsito total por Año')}
                  <div style={{ flex: 1, padding: '20px', minHeight: '250px' }}>
                    <ResponsiveContainer width="100%" height="100%">
-                     <ComposedChart data={[{ name: '2024', total: chartData.reduce((acc, c) => acc + c.transitoTotal, 0), telepase: chartData.reduce((acc, c) => acc + c.telepaseRaw, 0) }]} margin={{ top: 20, right: 30, left: 20, bottom: 0 }}>
+                     <ComposedChart data={[{ name: comercialFiltroAnio, total: chartData.reduce((acc, c) => acc + c.transitoTotal, 0), telepase: chartData.reduce((acc, c) => acc + c.telepaseRaw, 0) }]} margin={{ top: 20, right: 30, left: 20, bottom: 0 }}>
                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
                        <XAxis dataKey="name" axisLine={false} tickLine={false} />
                        <YAxis axisLine={false} tickLine={false} tickFormatter={(val) => (val/1000000).toFixed(0) + ' mill.'} />
